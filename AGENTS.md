@@ -102,6 +102,7 @@ The installer, and every stick already flashed from it, depend on the items belo
 - **Be declarative.** Change the config, not the running system. No `nix-env`, `npm -g` or `pip install`. For a one-off tool, use `nix shell nixpkgs#<pkg>`, after asking.
 - **New flake files must be tracked.** A flake only sees files git knows about, so `git add` new files before evaluating.
 - **Test changes to a VM in a VM.** Anything that touches disks runs only in QEMU images, never on a real machine.
+- **tmux starts at index 1.** `nixos/programs/tmux/tmux.conf` sets `base-index 1` and `pane-base-index 1`, so a fresh session's first window and pane are `session:1.1` and `session:0.0` fails. Use `session:1.1`, a window name, or `tmux -f /dev/null new-session …` when a skill or example assumes index 0.
 - **Explain changes in plain language,** say what wasn't verified, and keep commit messages short and descriptive.
 
 ## Checks before proposing a commit

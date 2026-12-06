@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "tmux": {
+      "commit": "0a0ccef825fab9303fd1e42748c01e38410420d1",
+      "computedHash": "f62853ca2cef84c0b4d5d6454a4227e7d30ba8fd4304cda932e12b780d09ace0",
+      "skillPath": "skills/tmux/SKILL.md",
+      "source": "openclaw/openclaw",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
