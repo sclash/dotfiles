@@ -82,3 +82,17 @@ with `/new-sandbox` (Claude and opencode) or `$new-sandbox` (fx):
 Run agents in YOLO mode only inside the sandbox. The jail is the boundary, not
 the permission prompt: never enable `--dangerously-skip-permissions` (or
 `--full-access` / `--yolo` for other agents) on the host.
+
+## Create sandbox templates
+
+Add a language or purpose template to the repository with
+`/create-new-sandbox-template` (Claude and opencode) or
+`$create-new-sandbox-template` (fx):
+
+`/create-new-sandbox-template for <purpose> development using <language>`
+
+The workflow scaffolds with `new-template`, fills in packages, files, and a
+smoke test, runs `bash tests/run.sh --unit`, commits
+`feat: add <name> <kind> template`, and pushes the current branch. If the
+repository is absent it clones it to `/tmp` first; if it has no remote it
+reports that and stops. Never force-push.
