@@ -250,5 +250,13 @@ in
 	  source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/my-opencode/v2/skills/transcribe-media";
 	  force = true;
 	};
+    ".claude/commands" = {
+      source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/nixos/programs/claude-code/.claude/commands";
+      force = true;
+    };
+    ".claude/CLAUDE.md" = {
+      source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/nixos/programs/claude-code/.claude/CLAUDE.md";
+      force = true;
+    };
     };
 }

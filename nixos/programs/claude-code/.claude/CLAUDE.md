@@ -69,3 +69,16 @@ To be safe, a program must not only run correctly. It must apply defense-in-dept
 ## Specialized Skills
 
 For performance-critical or systems engineering work (hot paths, embedded code, databases, kernels, latency/throughput-bound systems), invoke the **`high-perf-systems`** skill. It provides static allocation, control/data plane separation, the primary colors of performance framework, systems-specific anti-patterns, and the "When to Relax These Rules" guidance for prototypes and one-off scripts.
+
+---
+
+## Agent sandboxes
+
+`github:sclash/agent-sandbox` is the sandbox source. Create a jailed project
+with `/new-sandbox` (Claude and opencode) or `$new-sandbox` (fx):
+
+`/new-sandbox with <agent> for <purpose> project using <language>`
+
+Run agents in YOLO mode only inside the sandbox. The jail is the boundary, not
+the permission prompt: never enable `--dangerously-skip-permissions` (or
+`--full-access` / `--yolo` for other agents) on the host.
