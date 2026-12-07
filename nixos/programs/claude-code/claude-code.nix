@@ -250,6 +250,18 @@ in
 	  source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/my-opencode/v2/skills/transcribe-media";
 	  force = true;
 	};
+	".claude/skills/agent-browser" = {
+	  source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/.agents/skills/agent-browser";
+	  force = true;
+	};
+	".claude/skills/new-sandbox" = {
+	  source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/.agents/skills/new-sandbox";
+	  force = true;
+	};
+	".claude/skills/create-new-sandbox-template" = {
+	  source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/.agents/skills/create-new-sandbox-template";
+	  force = true;
+	};
     ".claude/commands" = {
       source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/nixos/programs/claude-code/.claude/commands";
       force = true;
