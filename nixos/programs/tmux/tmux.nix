@@ -18,7 +18,10 @@
       sensible
       {
         plugin = resurrect;
-        extraConfig = "set -g @resurrect-strategy-nvim 'session'";
+        extraConfig = "
+	set -g @resurrect-strategy-nvim 'session'
+	set -g @resurrect-capture-pane-contents 'on'
+	";
       }
       {
         plugin = continuum;
