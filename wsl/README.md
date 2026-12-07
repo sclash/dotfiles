@@ -6,7 +6,7 @@ environment as `../nixos` on any Linux WSL instance (tested on Ubuntu and Arch).
 - `flake.nix`: inputs (pinned to the same revisions as `nixos/flake.lock`) and `homeConfigurations.default`
 - `home.nix`: imports, links, session variables, build limits
 - `packages.nix`: the package set
-- `modules/`: WSL-specific modules (zsh, herdr, secrets, opencode, claude-code)
+- `modules/`: WSL-specific modules (zsh, herdr, sops, gh, opencode, claude-code)
 - `opencode/`: WSL copies of the `my-opencode/v2` files that don't fit this host (see below)
 - `bootstrap.sh`: brings a fresh instance up to this flake
 - Shared modules come unchanged from `../nixos/programs`. Nothing outside `wsl/` is edited for WSL.
@@ -33,9 +33,9 @@ bash ~/dotfiles/wsl/bootstrap.sh
 2. installs zsh, git and curl from the distro package manager (apt, pacman, dnf, zypper), makes zsh the login shell, and generates `en_US.UTF-8`
 3. installs Determinate Nix if it's missing
 4. initialises the `neovimrc` submodule
-5. **generates this instance's age key** at `~/.config/sops/age/keys.txt` and adds its public key to `wsl/.sops.yaml`
-6. checks that this key can decrypt `wsl/secrets/secrets.yaml` (see Secrets). If it cannot, run
-   `bash ~/dotfiles/wsl/bootstrap.sh --new-secrets` to create a local encrypted file for this instance.
+5. **generates this instance's age key** at `~/.config/sops/age/keys.txt`, which is never copied
+6. creates this instance's secrets file `~/.config/sops-nix/wsl-secrets.yaml` from `wsl/secrets/template.yaml`
+   with every name `null` (see Secrets); nothing has to be filled in to finish
 7. runs `home-manager switch -b hm-backup`. Existing files in the way are moved to `<file>.hm-backup`.
 
 Then remove the pre-Nix installs, so nothing shadows the Nix versions. It lists what it found and asks before removing:
@@ -55,60 +55,54 @@ update          # alias: bash ~/dotfiles/wsl/update.sh
 `--impure` is required because `home.nix` reads the account name and home directory from the environment. Without it,
 pure evaluation falls back to `/home/asergi`.
 
+`update` first syncs new template names into this machine's secrets file, warns about any name still without a
+value, and only then checks that the flake resolves to this account. None of that stops the switch.
+
 To add a package, edit `packages.nix`, `git add`, then `update`. Flakes only see files in the git index, so stage new
 files before `nix` commands.
 
 ## Secrets
 
-Secrets live in `wsl/secrets/secrets.yaml`, encrypted with sops. Each instance has **its own generated age key**,
-which is never copied. Every instance's public key is listed on the single `age:` line of `wsl/.sops.yaml`. The
-sops-nix user service decrypts the secrets to `~/.config/sops-nix/secrets/<name>`.
+Same model as NixOS. `nixos/secrets/template.yaml` is the one list of names, and `wsl/secrets/template.yaml` is a
+symlink to it, so WSL inherits exactly the keys a NixOS machine gets — every one set to `null`.
 
-The file must contain all four keys: `github_pat`, `openrouter`, `opencode`, `cheaper_inference`. sops-nix fails the
-whole service if one is missing. Edit them with:
+Each WSL instance has **its own** encrypted file, `~/.config/sops-nix/wsl-secrets.yaml`, created by
+`bootstrap.sh` from that template and encrypted to this instance's own age key (`~/.config/sops/age/keys.txt`,
+never copied). The sops-nix user service decrypts the filled-in names to `~/.config/sops-nix/secrets/<name>`.
 
-```bash
-cd ~/dotfiles/wsl && nix run .#sops -- --config .sops.yaml secrets/secrets.yaml
-```
+`update` runs `wsl/sync-secrets.sh` before switching: it adds any template name the file lacks as `null` and
+never changes a value already there, the same contract as `nixos/sync-secrets.sh`. Only a line with a real value
+(`name: ENC[...]`) is installed, exactly like `nixos/sops.nix`, so a `null` is never an error — the switch goes
+ahead and `update` prints which names are still unset.
 
-Always pass `--config` (or run from `wsl/`), so `sops` finds this config.
-
-On a **new instance**, bootstrap stops at step 6 and prints its public key. Grant it access from an instance that can
-already decrypt the file, then commit and bring the change over:
+Fill them on the machine that owns the file:
 
 ```bash
-bash ~/dotfiles/wsl/bootstrap.sh --add-recipient age1...   # adds the key, runs sops updatekeys
-git add wsl/.sops.yaml wsl/secrets/secrets.yaml && git commit -m "wsl: add recipient"
-```
-
-If no instance can decrypt any more, or this instance cannot be added as a recipient, use the local fallback:
-
-```bash
-bash ~/dotfiles/wsl/bootstrap.sh --new-secrets
-```
-
-This creates `~/.config/sops-nix/wsl-secrets.yaml`, encrypted to this instance's age key, with the four keys and empty
-values, and continues the installation. The local file is used automatically when it exists; `update` and
-`bootstrap.sh` both pick it up (it also exports `DOTFILES_WSL_SECRETS` for the switch). Fill the values whenever you
-like with:
-
-```bash
-EDITOR="${EDITOR:-vi}" SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt nix run ~/dotfiles/wsl#sops -- \
-  --config ~/dotfiles/wsl/.sops.yaml --filename-override secrets/secrets.yaml \
+EDITOR="${EDITOR:-vi}" nix run ~/dotfiles/wsl#sops -- --config ~/dotfiles/wsl/.sops.yaml \
   ~/.config/sops-nix/wsl-secrets.yaml
 ```
 
-Sops decrypts the file to a temporary copy, opens `$EDITOR`, and re-encrypts it when you save and quit. Do **not**
-open `~/.config/sops-nix/wsl-secrets.yaml` directly with `nvim`/`nano`: that leaves plaintext values inside the
-encrypted file, and sops then fails with `Input string ... does not match sops' data format`. Set `EDITOR=nvim` instead if you prefer and it is on `PATH`.
+`--new-secrets` recreates the per-machine file from the template when it is missing, and `--dry-run` prints what
+would happen. `DOTFILES_WSL_SECRETS` points at a different encrypted file explicitly.
 
-Set `DOTFILES_WSL_SECRETS` to point at a different file explicitly; it must be an absolute path to a sops-encrypted
-file. To switch back to the shared file, remove the local one.
+### Legacy shared file
 
-## opencode and Claude Code config
+`wsl/secrets/secrets.yaml`, with several instances' public keys on the `age:` line of `wsl/.sops.yaml`, still
+works but only when named explicitly:
+`DOTFILES_WSL_SECRETS=~/dotfiles/wsl/secrets/secrets.yaml update`. Without it, an instance uses its own file, as
+on NixOS. To grant a new instance access to the shared file, run `bootstrap.sh --add-recipient age1...` on an
+instance that can decrypt it, then commit both files.
 
-`~/.config/opencode` is linked from `../my-opencode/v2`. Where a v2 file is wrong for this host, `wsl/opencode/` holds
-a copy at the same relative path, and that copy is linked instead. Today that means:
+## opencode, Claude Code and MCP
+
+MCP servers are defined once, in `../nixos/programs/mcpservers.nix`, and imported here unchanged.
+`opencode` comes from Home Manager's `programs.opencode` with `enableMcpIntegration`, which writes
+`~/.config/opencode/opencode.json`; never add an `mcp` block to the linked `opencode.jsonc`, it would
+win. `fx` consumes the same list (see below).
+
+`~/.config/opencode` is linked from `../my-opencode/v2`. Where a v2 file is wrong for this host,
+`wsl/opencode/` holds a copy at the same relative path, and that copy is linked instead. Today that
+means:
 
 - `opencode.jsonc`: secrets read from the sops-nix paths. It's static and portable (`~` and wildcards). The sync
   script is a maintainer tool, not part of activation:
@@ -122,7 +116,17 @@ The `nix-ld-env.js` plugin is not linked. `wsl/opencode/BASE.sha256` records the
 cd ~/dotfiles/my-opencode/v2 && sha256sum $(awk '{print $2}' ../../wsl/opencode/BASE.sha256) > ../../wsl/opencode/BASE.sha256
 ```
 
-Claude Code comes from `nixpkgs-unstable`. It only gets four skills linked into `~/.claude/skills`. Its settings stay its own.
+Claude Code comes from `nixpkgs-unstable` and keeps `~/.claude/settings.json` as its own. It gets four
+v2 skills, the three shared `.agents` skills (`agent-browser`, `new-sandbox`,
+`create-new-sandbox-template`), `.claude/commands` and the global `.claude/CLAUDE.md` linked.
+
+## fx
+
+`fx` is the launcher from `../nixos/programs/fx-sh.nix`, imported unchanged: the wrapper syncs
+`~/.config/fx/settings.json` into a real `~/.fx/settings.json` (fx rejects links), writes
+`~/.fx/mcp.json` from the shared MCP list plus the tracked overrides, and links `~/.fx/agents`,
+`~/.fx/themes` and `~/.fx/AGENTS.md` to the repo. `fx` itself is `pkgs-master.fx-sh`, which is 0.0.18
+again, so no local build.
 
 ## Python
 
@@ -135,14 +139,15 @@ The VM has about 3.6 GiB of RAM, so `~/.config/nix/nix.conf` sets `max-jobs = 1`
 passes the same values as flags. On a VM with more memory (Windows `%UserProfile%\.wslconfig`: `[wsl2]` and
 `memory=8GB`), raise them in `home.nix`.
 
-Packages are picked so that nothing heavy compiles locally. ripwire is the cached nixpkgs-master build (0.6.8),
-not NixOS's v0.6.1 source pin, and lldb comes from nixos-unstable.
+Packages are picked so that nothing heavy compiles locally. ripwire is the cached nixpkgs-master build
+(0.7.0), not NixOS's v0.6.1 source pin, and lldb comes from nixos-unstable.
 
 ## Tests
 
 ```bash
-nix flake check ~/dotfiles/wsl            # generation assertions, overlay, overlay-links
+nix flake check ~/dotfiles/wsl            # generation, overlay, overlay-links, sync-secrets
 bash ~/dotfiles/wsl/tests/test-bootstrap.sh
+bash ~/dotfiles/wsl/tests/test-sync-secrets.sh
 bash ~/dotfiles/wsl/tests/check-live.sh   # after a switch: PATH, links, secrets, apps
 ```
 
@@ -152,6 +157,7 @@ bash ~/dotfiles/wsl/tests/check-live.sh   # after a switch: PATH, links, secrets
 ## Troubleshooting
 
 - `Existing file '…' would be clobbered`: a `*.hm-backup` from an earlier switch is in the way. Inspect it, delete it, and re-run.
-- Secrets missing: run `systemctl --user status sops-nix`, and `ls ~/.config/sops-nix/secrets`.
+- Secrets missing: `update` says which names have no value; fill them with sops (see Secrets). If a filled-in
+  name is still absent, run `systemctl --user status sops-nix` and `ls ~/.config/sops-nix/secrets`.
 - Out of memory during a build: check `nix build … --dry-run` for derivations that would compile locally, and prefer
   a cached variant.

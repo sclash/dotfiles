@@ -36,8 +36,8 @@
       man-pages
       man-pages-posix
 
-      # TUIs
-      gh
+      # TUIs. gh and opencode come from their home-manager modules, so they are
+      # not listed here.
       lazygit
       lazydocker
       lazysql
@@ -92,7 +92,7 @@
       zig
       agent-browser
       claude-code
-      opencode
+      # opencode comes from programs.opencode (wsl/modules/opencode.nix).
       # lldb 23.1.0 from 26.05 is not in the binary cache (a local LLVM build
       # would exhaust the WSL VM); unstable's latest lldb is.
       llvmPackages_latest.lldb

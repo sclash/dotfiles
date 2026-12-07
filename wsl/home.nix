@@ -8,9 +8,20 @@ let
   user = import ../lib/user.nix;
   dotfiles = user.dotfiles;
   link = config.lib.file.mkOutOfStoreSymlink;
+
+  # A credential with no value is undeclared (modules/sops.nix), so it has no
+  # path; add its variables only when it exists. The read stays guarded in case
+  # sops-nix has not decrypted it yet.
+  secretEnv =
+    name: var:
+    lib.optionalAttrs (builtins.hasAttr name config.sops.secrets) {
+      ${var} = "$(cat ${config.sops.secrets.${name}.path} 2>/dev/null)";
+    };
 in
 {
   # Portable modules shared with the NixOS config, imported unchanged.
+  # mcpservers.nix is the single list of MCP servers, shared by fx, OpenCode and
+  # (on NixOS) Claude Code; fx-sh.nix builds the fx launcher from it.
   imports = [
     ../nixos/programs/tmux/tmux.nix
     ../nixos/programs/starship.nix
@@ -21,8 +32,11 @@ in
     ../nixos/programs/devenv.nix
     ../nixos/programs/nvim-lsp.nix
     ../nixos/programs/ripwire.nix
+    ../nixos/programs/mcpservers.nix
+    ../nixos/programs/fx-sh.nix
     ./modules/herdr.nix
-    ./modules/secrets.nix
+    ./modules/gh.nix
+    ./modules/sops.nix
     ./modules/zsh.nix
     ./modules/opencode.nix
     ./modules/claude-code.nix
@@ -62,15 +76,19 @@ nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
   # No LD_LIBRARY_PATH: on Linux it would push Nix's libstdc++ into system
   # binaries built against the older glibc.
-  home.sessionVariables = {
-    EDITOR = "nvim";
-    VISUAL = "nvim";
-    SUDO_EDITOR = "nvim";
-
-    GITHUB_PERSONAL_ACCESS_TOKEN = "$(cat /run/secrets/github_pat 2>/dev/null)";
-    GH_TOKEN                     = "$(cat /run/secrets/github_pat 2>/dev/null)";
-    OPENROUTER_API               = "$(cat /run/secrets/openrouter 2>/dev/null)";
-  };
+  #
+  # Secrets, not /run/secrets: WSL has no NixOS sops activation, so every path
+  # is sops-nix's per-user one. zsh exports the full set itself; these are for
+  # the other shells.
+  home.sessionVariables =
+    {
+      EDITOR = "nvim";
+      VISUAL = "nvim";
+      SUDO_EDITOR = "nvim";
+    }
+    // secretEnv "github_pat" "GITHUB_PERSONAL_ACCESS_TOKEN"
+    // secretEnv "github_pat" "GH_TOKEN"
+    // secretEnv "openrouter" "OPENROUTER_API";
 
 
   programs.git = {

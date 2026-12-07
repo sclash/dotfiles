@@ -51,7 +51,12 @@
           ./home.nix
           sops-nix.homeManagerModules.sops
         ];
-        extraSpecialArgs = { inherit pkgs-unstable pkgs-master; };
+        # `dotfiles` is what the shared NixOS modules (fx-sh.nix) expect from
+        # specialArgs; it comes from the same lib/user.nix that home.nix reads.
+        extraSpecialArgs = {
+          inherit pkgs-unstable pkgs-master;
+          inherit (import ../lib/user.nix) dotfiles;
+        };
       };
     in
     {
@@ -69,12 +74,26 @@
       checks.${system} = {
         generation = pkgs.runCommand "hm-generation-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
           bash ${./tests/check-generation.sh} ${self.homeConfigurations.default.activationPackage} \
-            ${pkgs.lib.escapeShellArg self.homeConfigurations.default.config.home.homeDirectory}
+            ${pkgs.lib.escapeShellArg self.homeConfigurations.default.config.home.homeDirectory} \
+            ${pkgs.lib.escapeShellArg (
+              pkgs.lib.concatStringsSep " " (builtins.attrNames self.homeConfigurations.default.config.sops.secrets)
+            )}
           touch $out
         '';
         overlay-links = import ./tests/overlay-links.nix { inherit pkgs; };
         overlay = pkgs.runCommand "overlay-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
           bash ${./tests/check-overlay.sh} ${../my-opencode/v2} ${./opencode} ${./tests}
+          touch $out
+        '';
+        # Real sops and age with throwaway keys: new template names are added as
+        # null and no existing value is ever rewritten.
+        sync-secrets = pkgs.runCommand "sync-secrets-check" {
+          nativeBuildInputs = [
+            pkgs.sops
+            pkgs.age
+          ];
+        } ''
+          SYNC_SCRIPT=${./sync-secrets.sh} bash ${./tests/test-sync-secrets.sh}
           touch $out
         '';
       };

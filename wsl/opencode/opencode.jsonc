@@ -1,6 +1,6 @@
 {
 	"$schema": "https://opencode.ai/config.json",
-	"model": "opencode-go/mimo-v2.6-pro",
+	"model": "opencode-go/deepseek-v4.1-flash",
 	"providers": {
 		"llama.cpp": {
 			"package": "aisdk:@ai-sdk/openai-compatible",
@@ -20,7 +20,7 @@
 			},
 			"models": {
 				"xiaomi/mimo-v2.6-pro": {},
-				"openai/gtp-6-astra-pro": {
+				"openai/gpt-6-astra-pro": {
 					"settings": {
 						"provider": {
 							"order": [
@@ -30,7 +30,7 @@
 						}
 					}
 				},
-				"openai/gtp-6-astra": {
+				"openai/gpt-6-astra": {
 					"settings": {
 						"provider": {
 							"order": [
@@ -40,7 +40,7 @@
 						}
 					}
 				},
-				"openai/gtp-6.1-sol-pro": {
+				"openai/gpt-6.1-sol-pro": {
 					"settings": {
 						"provider": {
 							"order": [
@@ -50,7 +50,7 @@
 						}
 					}
 				},
-				"openai/gtp-6.1-sol": {
+				"openai/gpt-6.1-sol": {
 					"settings": {
 						"provider": {
 							"order": [
@@ -60,17 +60,33 @@
 						}
 					}
 				},
-				"deepseek/deepseek-v4.1-flash": {
+				"deepseek/deepseek-flash-latest": {
 					"settings": {
 						"provider": {
 							"order": [
-								"deepseek"
+								"morph/fp8",
+								"digitalocean",
+								"deepseek",
+								"inference-net/fp8",
 							],
 							"allow_fallbacks": false
 						}
 					}
 				},
-				"deepseek/deepseek-v4-pro-0813": {
+				"deepseek/deepseek-flash": {
+					"settings": {
+						"provider": {
+							"order": [
+								"morph/fp8",
+								"digitalocean",
+								"deepseek",
+								"inference-net/fp8",
+							],
+							"allow_fallbacks": false
+						}
+					}
+				},
+				"deepseek/deepseek-v4-pro-latest": {
 					"settings": {
 						"provider": {
 							"order": [
@@ -80,12 +96,12 @@
 						}
 					}
 				},
-				"deepseek/deepseek-v4-flash-0731": {
+				"minimax/minimax-m3.1-flash": {
 					"settings": {
 						"provider": {
 							"order": [
-								"open-inference/fp8",
-								"akashml/fp8"
+								"minimax",
+								"digitalocean",
 							],
 							"allow_fallbacks": false
 						}
@@ -136,8 +152,51 @@
 				"apiKey": "{file:~/.config/sops-nix/secrets/cheaper_inference}"
 			},
 			"models": {
+				"minimax-m3.1-flash": {
+					"name": "minimax-m3.1-flash",
+					"limit": {
+						"context": 1048576,
+						"output": 131072
+					},
+					"variants": [
+						{
+							"id": "low",
+							"settings": {
+								"reasoningEffort": "low"
+							}
+						},
+						{
+							"id": "medium",
+							"settings": {
+								"reasoningEffort": "low"
+							}
+						},
+						{
+							"id": "high",
+							"settings": {
+								"reasoningEffort": "high"
+							}
+						},
+						{
+							"id": "xhigh",
+							"settings": {
+								"reasoningEffort": "high"
+							}
+						},
+						{
+							"id": "max",
+							"settings": {
+								"reasoningEffort": "max"
+							}
+						}
+					]
+				},
 				"glm-5.3": {
 					"name": "glm-5.3",
+					"limit": {
+						"context": 1048576,
+						"output": 943718
+					},
 					"variants": [
 						{
 							"id": "low",
@@ -161,6 +220,10 @@
 				},
 				"glm-5.3-flash": {
 					"name": "glm-5.3-flash",
+					"limit": {
+						"context": 1048576,
+						"output": 943717
+					},
 					"variants": [
 						{
 							"id": "low",
@@ -184,6 +247,11 @@
 				},
 				"glm-6.1-sol": {
 					"name": "gpt-6.1-sol",
+					"limit": {
+						"context": 1050000,
+						"input": 922000,
+						"output": 128000
+					},
 					"variants": [
 						{
 							"id": "none",
@@ -225,6 +293,11 @@
 				},
 				"gpt-6-astra": {
 					"name": "gpt-6-astra",
+					"limit": {
+						"context": 1050000,
+						"input": 922000,
+						"output": 128000
+					},
 					"variants": [
 						{
 							"id": "low",
@@ -260,6 +333,10 @@
 				},
 				"fable-5.1": {
 					"name": "claude-fable-5.1",
+					"limit": {
+						"context": 1000000,
+						"output": 128000
+					},
 					"variants": [
 						{
 							"id": "low",
@@ -295,6 +372,10 @@
 				},
 				"opus-5.5": {
 					"name": "claude-opus-5.5",
+					"limit": {
+						"context": 1000000,
+						"output": 128000
+					},
 					"variants": [
 						{
 							"id": "low",
@@ -330,6 +411,10 @@
 				},
 				"deepseek-v4-pro-0813": {
 					"name": "deepseek-v4-pro-0813",
+					"limit": {
+						"context": 1048576,
+						"output": 393216
+					},
 					"variants": [
 						{
 							"id": "none",
@@ -357,8 +442,12 @@
 						}
 					]
 				},
-				"deepseek-v4.1-flash": {
-					"name": "deepseek-v4.1-flash",
+				"deepseek/deepseek-v4.1-flash-1017": {
+					"name": "deepseek-v4.1-flash-1017",
+					"limit": {
+						"context": 1048576,
+						"output": 393216
+					},
 					"variants": [
 						{
 							"id": "none",
@@ -389,7 +478,235 @@
 			}
 		}
 	},
+	// NOTE: OpenCode V2 (through 2.2.1) validates and preserves this block but
+	// has no LSP runtime: it never starts a server or surfaces diagnostics.
+	// Entries mirror neovimrc/after/plugin/lsp.lua so they work if upstream
+	// port lands (anomalyco/opencode#38528). For working diagnostics today, use
+	// the diagnostics-fallback skill.
 	"lsp": {
+		"clangd": {
+			"command": [
+				"clangd",
+				"--background-index",
+				"--clang-tidy"
+			],
+			"extensions": [
+				".c",
+				".h",
+				".cc",
+				".cpp",
+				".cxx",
+				".hpp",
+				".hxx",
+				".m",
+				".mm",
+				".cu",
+				".cuh"
+			]
+		},
+		"nixd": {
+			"command": [
+				"nixd"
+			],
+			"extensions": [
+				".nix"
+			],
+			// Same options as the neovim config. `formatting` is intentionally
+			// omitted because nixfmt is not installed on this system.
+			"initialization": {
+				"nixpkgs": {
+					"expr": "import <nixpkgs> { }"
+				},
+				"options": {
+					"nixos": {
+						"expr": "(builtins.getFlake (\"git+file://\" + builtins.getEnv \"HOME\" + \"/dotfiles?dir=nixos\")).nixosConfigurations.default.options"
+					},
+					"home_manager": {
+						"expr": "(builtins.getFlake (\"git+file://\" + builtins.getEnv \"HOME\" + \"/dotfiles?dir=nixos\")).homeConfigurations.default.options"
+					},
+					"flake_parts": {
+						"expr": "let flake = builtins.getFlake (\"git+file://\" + builtins.getEnv \"HOME\" + \"/dotfiles?dir=nixos\"); in flake.debug.options // flake.currentSystem.options"
+					}
+				}
+			}
+		},
+		"qmlls": {
+			"command": [
+				"qmlls",
+				"-E",
+				"-I",
+				"/etc/profiles/per-user/asergi/lib/qt-6/qml"
+			],
+			"extensions": [
+				".qml",
+				".qmljs"
+			]
+		},
+		"rust_analyzer": {
+			"command": [
+				"rust-analyzer"
+			],
+			"extensions": [
+				".rs"
+			]
+		},
+		"pyright": {
+			"command": [
+				"pyright-langserver",
+				"--stdio"
+			],
+			"extensions": [
+				".py",
+				".pyi"
+			]
+		},
+		"lua_ls": {
+			"command": [
+				"lua-language-server"
+			],
+			"extensions": [
+				".lua"
+			]
+		},
+		"bashls": {
+			"command": [
+				"bash-language-server",
+				"start"
+			],
+			"extensions": [
+				".sh",
+				".bash",
+				".zsh"
+			]
+		},
+		"gopls": {
+			"command": [
+				"gopls"
+			],
+			"extensions": [
+				".go",
+				".mod",
+				".sum",
+				".work"
+			]
+		},
+		"zls": {
+			"command": [
+				"zls"
+			],
+			"extensions": [
+				".zig",
+				".zon",
+				".zir"
+			]
+		},
+		// vtsls needs the @vue/typescript-plugin initialization used in
+		// neovim to understand .vue files; .vue is left to vue_ls here.
+		"vtsls": {
+			"command": [
+				"vtsls",
+				"--stdio"
+			],
+			"extensions": [
+				".ts",
+				".tsx",
+				".js",
+				".jsx",
+				".mjs",
+				".cjs",
+				".mts",
+				".cts"
+			]
+		},
+		"vue_ls": {
+			"command": [
+				"vue-language-server",
+				"--stdio"
+			],
+			"extensions": [
+				".vue"
+			]
+		},
+		"html": {
+			"command": [
+				"vscode-html-language-server",
+				"--stdio"
+			],
+			"extensions": [
+				".html",
+				".htm"
+			]
+		},
+		"jsonls": {
+			"command": [
+				"vscode-json-language-server",
+				"--stdio"
+			],
+			"extensions": [
+				".json",
+				".jsonc"
+			]
+		},
+		"tailwindcss": {
+			"command": [
+				"tailwindcss-language-server",
+				"--stdio"
+			],
+			"extensions": [
+				".css",
+				".scss",
+				".sass",
+				".less",
+				".html",
+				".htm",
+				".vue",
+				".jsx",
+				".tsx",
+				".astro",
+				".svelte"
+			]
+		},
+		"astro": {
+			"command": [
+				"astro-ls",
+				"--stdio"
+			],
+			"extensions": [
+				".astro"
+			]
+		},
+		// Dockerfile has no extension; opencode matches by extension only, so
+		// only `.dockerfile`-suffixed files are routed here.
+		"dockerls": {
+			"command": [
+				"docker-langserver",
+				"--stdio"
+			],
+			"extensions": [
+				".dockerfile"
+			]
+		},
+		// Compose service claims all YAML because no generic YAML server is
+		// installed; it may report false positives on plain YAML files.
+		"docker_compose_language_service": {
+			"command": [
+				"docker-compose-langserver",
+				"--stdio"
+			],
+			"extensions": [
+				".yaml",
+				".yml"
+			]
+		},
+		"markdown_oxide": {
+			"command": [
+				"markdown-oxide"
+			],
+			"extensions": [
+				".md",
+				".markdown"
+			]
+		},
 		"texlab": {
 			"command": [
 				"texlab"
@@ -399,153 +716,47 @@
 				".bib"
 			]
 		},
-		"tailwind": {
+		// Mirrors the neovim override, which restricts emmet to HTML.
+		"emmet_language_server": {
 			"command": [
-				"npx",
-				"-p",
-				"@tailwindcss/language-server",
-				"-y",
-				"tailwindcss-language-server",
+				"emmet-language-server",
 				"--stdio"
 			],
 			"extensions": [
-				".css",
-				".htmx",
-				".vue",
-				".jsx",
-				".tsx"
+				".html",
+				".htm"
 			]
 		},
-		"quickshell": {
+		"nu-lsp": {
 			"command": [
-				"qmlls",
-				"-E"
+				"nu",
+				"--lsp"
 			],
 			"extensions": [
-				".qml",
-				".qmljs"
+				".nu"
+			]
+		},
+		// mojo-lsp-server is not packaged in nixpkgs and is not installed.
+		// This runs it from an ephemeral `max[all]` environment; the neovim
+		// workflow expects `uv add "max[all]"` inside a project instead.
+		"mojo": {
+			"command": [
+				"uvx",
+				"--from",
+				"max[all]",
+				"mojo-lsp-server"
+			],
+			"extensions": [
+				".mojo",
+				".🔥"
 			]
 		}
 	},
-	"mcp": {
-		"servers": {
-			"markitdown": {
-				"type": "local",
-				"command": [
-					"nix",
-					"run",
-					"nixpkgs#markitdown-mcp"
-				],
-				"disabled": true
-			},
-			"ripwire": {
-				"type": "local",
-				"command": [
-					"ripwire",
-					"--mcp"
-				],
-				"disabled": true
-			},
-			"arxiv": {
-				"type": "local",
-				"command": [
-					"uvx",
-					"--from",
-					"arxiv-mcp-server[pdf]",
-					"arxiv-mcp-server"
-				],
-				"disabled": true
-			},
-			"graphify": {
-				"type": "local",
-				"command": [
-					"graphify-mcp",
-					"./graphify-out/graph.json"
-				],
-				"disabled": true
-			},
-			"openrouter": {
-				"type": "remote",
-				"url": "https://mcp.openrouter.ai/mcp",
-				"disabled": true
-			},
-			"playwright": {
-				"type": "local",
-				"command": [
-					"npx",
-					"@playwright/mcp@latest"
-				],
-				"disabled": true
-			},
-			// The bunx variant is kept as a comment, as in the V1 file:
-			// "shadcn-vue": {
-			// 	"type": "local",
-			// 	"enabled": false,
-			// 	"command": [
-			// 		"bunx",
-			// 		"--bun",
-			// 		"shadcn-vue@latest",
-			// 		"mcp",
-			// 		"init",
-			// 		"--client",
-			// 		"opencode"
-			// 	]
-			// },
-			"shadcn-vue": {
-				"type": "local",
-				"command": [
-					"npx",
-					"shadcn-vue@latest",
-					"mcp"
-				],
-				"disabled": true
-			},
-			"nixos": {
-				"type": "local",
-				"command": [
-					"nix",
-					"run",
-					"github:utensils/mcp-nixos",
-					"--"
-				],
-				"disabled": true
-			},
-			"chrome-devtools": {
-				"type": "local",
-				"command": [
-					"npx",
-					"-y",
-					"chrome-devtools-mcp@latest"
-				],
-				"disabled": true
-			},
-			"github": {
-				"type": "local",
-				"command": [
-					"nix",
-					"run",
-					"nixpkgs#github-mcp-server",
-					"--",
-					"stdio"
-				],
-				"disabled": true
-			},
-			"filesystem": {
-				"type": "local",
-				"command": [
-					"npx",
-					"-y",
-					"@modelcontextprotocol/server-filesystem",
-					"{env:HOME}/",
-					"{env:HOME}/hacking/",
-					"{env:HOME}/Downloads/"
-				],
-				"disabled": true
-			}
-		}
-	},
+	// MCP servers are declared in nixos/programs/mcpservers.nix and reach
+	// OpenCode through ~/.config/opencode/opencode.json (Home Manager). Do
+	// not add an "mcp" block here: this file would override the shared list.
 	"plugins": [
-		"superpowers@git+https://github.com/obra/superpowers.git"
+		// "superpowers@git+https://github.com/obra/superpowers.git"
 	],
 	"instructions": [
 		"AGENTS.md",

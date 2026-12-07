@@ -3,6 +3,13 @@
 This procedure brings a brand-new Linux WSL distro (tested on Ubuntu and Arch) up to the `wsl/` home-manager flake, and proves that it works.
 Run it as a throwaway test (`hm-test`), or follow it for real on a new machine.
 
+> **Secrets, current model.** Each instance now has its own file,
+> `~/.config/sops-nix/wsl-secrets.yaml`, created by `bootstrap.sh` from `wsl/secrets/template.yaml` (a symlink to
+> the NixOS template), with every key `null` until you fill it in. So a fresh distro needs no recipient
+> registration: `bash wsl/bootstrap.sh` suffices, and steps 4–5 below (add this instance's key to
+> `wsl/.sops.yaml`, carry the re-encrypted shared file over) are the **legacy shared-file** path, needed only if
+> you deliberately keep using `wsl/secrets/secrets.yaml` via `DOTFILES_WSL_SECRETS`.
+
 - **Existing instance:** an instance that can already decrypt `wsl/secrets/secrets.yaml` (today: `Ubuntu-22.04`).
 - **New instance:** the fresh distro.
 
@@ -82,7 +89,7 @@ fallback on the new instance instead of steps 4–5:
 bash ~/dotfiles/wsl/bootstrap.sh --new-secrets   # creates the local file with empty values and continues
 ```
 
-Fill the four values whenever you like, through sops (it opens `$EDITOR`; do not edit the encrypted file directly):
+Fill the values whenever you like, through sops (it opens `$EDITOR`; do not edit the encrypted file directly):
 
 ```bash
 EDITOR="${EDITOR:-vi}" SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt \

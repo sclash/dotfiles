@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Assertions on a built home-manager generation (the activation package).
-# Usage: check-generation.sh GEN HOMEDIR
-# Runs inside the flake check sandbox: only store paths are readable, so
-# out-of-store links are checked by their target path, never resolved.
+# Usage: check-generation.sh GEN HOMEDIR [DECLARED_NAMES]
+# DECLARED_NAMES is the space-separated `sops.secrets` set from the flake; the
+# encrypted file itself is outside the store and unreadable here.
 set -uo pipefail
 
-GEN=${1:?usage: check-generation.sh GEN HOMEDIR}
-HOMEDIR=${2:?usage: check-generation.sh GEN HOMEDIR}
+GEN=${1:?usage: check-generation.sh GEN HOMEDIR [DECLARED_NAMES]}
+HOMEDIR=${2:?usage: check-generation.sh GEN HOMEDIR [DECLARED_NAMES]}
+DECLARED=${3:-}
 failures=0
 count=0
 
@@ -90,12 +91,15 @@ contains home-files/.config/git/config 'name = "sclash"'
 has_bin tmux starship atuin nu uv devenv pandoc xelatex ripwire herdr \
   vtsls pyright clangd gopls zls lua-language-server texlab rust-analyzer \
   codelldb debugpy-adapter prettier black dlv
-run_contains 0.6.8 ripwire --version
+run_contains 0.7.0 ripwire --version
 contains home-files/.config/tmux/tmux.conf sessionx
 contains home-files/.config/tmux/tmux.conf continuum-restore
 links_to .config/nvim "$HOMEDIR/dotfiles/neovimrc"
 links_to .config/starship "$HOMEDIR/dotfiles/starship"
-links_to .config/atuin "$HOMEDIR/dotfiles/atuin"
+# programs.atuin generates ~/.config/atuin/config.toml from settings, so the
+# directory is managed rather than linked into the repo.
+is_dir .config/atuin
+contains home-files/.config/atuin/config.toml 'keymap_mode = "vim-normal"'
 links_to .config/uv/uv.toml "$HOMEDIR/dotfiles/wsl/uv/uv.toml"
 is_dir .config/herdr
 links_to .config/herdr/config.toml "$HOMEDIR/dotfiles/herdr/config.toml"
@@ -121,22 +125,53 @@ count=$((count + 1))
 
 # --- Task 4: secrets + zsh
 U=home-files/.config/systemd/user/sops-nix.service
-has_path $U
-# The unit runs a script that passes the manifest JSON to sops-install-secrets.
-M=$(grep -hoE '/nix/store/[^ "]*manifest[^ "]*\.json' "$GEN/$U" $(grep -oE '/nix/store/[^ "]+' "$GEN/$U" 2>/dev/null) 2>/dev/null | head -1)
-count=$((count + 1))
-[[ "$(jq -r '.secrets[].name' "$M" 2>/dev/null | sort | xargs)" == "cheaper_inference github_pat opencode openrouter" ]] || fail "sops secret names (manifest: ${M:-not found})"
-count=$((count + 1))
-[[ -n "$M" && -z "$(jq -r '.secrets[].path' "$M" | grep -vF -- "$HOMEDIR/.config/sops-nix/secrets/")" ]] || fail "sops secret paths"
+# DECLARED comes from the flake (the evaluated `sops.secrets` names): the
+# encrypted file itself lives outside the store, so this sandbox cannot read it.
+declared="${DECLARED:-} "
+# Nothing filled in means sops-nix has nothing to install and writes no unit at
+# all; then no name may be declared either. With a value, the unit's manifest
+# must list exactly those names.
+if [[ -e "$GEN/$U" ]]; then
+  has_path $U
+  # The unit runs a script that passes the manifest JSON to sops-install-secrets.
+  M=$(grep -hoE '/nix/store/[^ "]*manifest[^ "]*\.json' "$GEN/$U" $(grep -oE '/nix/store/[^ "]+' "$GEN/$U" 2>/dev/null) 2>/dev/null | head -1)
+  count=$((count + 1))
+  [[ "$(jq -r '.secrets[].name' "$M" 2>/dev/null | sort | xargs)" == "$(printf '%s\n' $declared | sort | xargs)" ]] \
+    || fail "sops names must match the declared set (manifest: ${M:-not found}, declared: ${declared:-none})"
+  count=$((count + 1))
+  [[ -n "$M" && -z "$(jq -r '.secrets[].path' "$M" | grep -vF -- "$HOMEDIR/.config/sops-nix/secrets/")" ]] || fail "sops secret paths"
+else
+  count=$((count + 1))
+  [[ -z "$(find "$GEN/home-files/.config/systemd/user" -name 'sops-nix*' 2>/dev/null)" ]] \
+    || fail "sops unit exists with no declared secret"
+fi
 Z=home-files/.zshrc
 contains $Z 'bash ~/dotfiles/wsl/update.sh'
 contains $Z "$HOMEDIR/dotfiles/scripts/tmux-sessionizer.sh"
 contains $Z 'show_eza_tree'
 # Secrets may not be decrypted yet (first login, missing key): guard every read.
-contains $Z "if [ -f $HOMEDIR/.config/sops-nix/secrets/github_pat ]"
-contains $Z "if [ -f $HOMEDIR/.config/sops-nix/secrets/openrouter ]"
-contains $Z 'GITHUB_PERSONAL_ACCESS_TOKEN'
-contains $Z 'OPENROUTER_API'
+# Every name the file has gets a guarded read; a name it lacks must not be
+# referenced at all (it has no declared path). cheaper_inference is declared
+# but not exported.
+declare -A zsh_vars=(
+  [github_pat]="GITHUB_PERSONAL_ACCESS_TOKEN"
+  [github_pat_classic]="GH_TOKEN"
+  [hf_token]="HF_TOKEN"
+  [openrouter]="OPENROUTER_API_KEY"
+  [opencode]="OPENCODE_API_KEY"
+  [openrouter_management_key]="OPENROUTER_MANAGEMENT_API"
+  [groq]="GROQ_API_KEY"
+)
+for name in github_pat github_pat_classic openrouter openrouter_management_key opencode cheaper_inference hf_token groq; do
+  if [[ " $declared " == *" $name "* ]]; then
+    if [[ -n "${zsh_vars[$name]:-}" ]]; then
+      contains $Z "if [ -f $HOMEDIR/.config/sops-nix/secrets/$name ]"
+      contains $Z "${zsh_vars[$name]}"
+    fi
+  else
+    lacks $Z "sops-nix/secrets/$name ]"
+  fi
+done
 contains $Z 'starship init zsh'
 contains $Z 'atuin init zsh'
 lacks $Z '/run/secrets'
@@ -157,7 +192,9 @@ is_dir $C/skills
 links_to $C/skills/explore-codebase $B/skills/explore-codebase
 links_to $C/skills/pptx/SKILL.md $O/skills/pptx/SKILL.md
 links_to $C/skills/pptx/editing.md $O/skills/pptx/editing.md
-links_to $C/skills/agent-browser/SKILL.md $O/skills/agent-browser/SKILL.md
+# agent-browser moved to .agents on 2026-11-26, so neither v2 nor the overlay
+# carries a copy any more.
+lacks_path home-files/$C/skills/agent-browser
 links_to $C/skills/webapp-testing/examples/console_logging.py $O/skills/webapp-testing/examples/console_logging.py
 links_to $C/skills/webapp-testing/scripts $B/skills/webapp-testing/scripts
 for i in evals package-lock.json vastai; do lacks_path home-files/$C/$i; done
@@ -165,9 +202,32 @@ links_to .agents "$HOMEDIR/dotfiles/.agents"
 contains home-path/etc/profile.d/hm-session-vars.sh 'OPENCODE_DISABLE_CLAUDE_CODE_SKILLS="true"'
 for s in explore-codebase high-perf-systems download-video; do links_to .claude/skills/$s $B/skills/$s; done
 links_to .claude/skills/transcribe-media/SKILL.md $O/skills/transcribe-media/SKILL.md
+for s in agent-browser new-sandbox create-new-sandbox-template; do
+  links_to .claude/skills/$s "$HOMEDIR/dotfiles/.agents/skills/$s"
+done
+links_to .claude/commands "$HOMEDIR/dotfiles/nixos/programs/claude-code/.claude/commands"
+links_to .claude/CLAUDE.md "$HOMEDIR/dotfiles/nixos/programs/claude-code/.claude/CLAUDE.md"
 lacks_path home-files/.claude/settings.json
-has_bin claude opencode
-lacks_path home-files/.config/mcp/mcp.json # mcpservers.nix is not imported
+has_bin claude opencode fx
+
+# --- Task 9: shared MCP servers, fx and gh
+# mcpservers.nix is now imported, and programs.opencode turns it into
+# opencode.json; opencode.jsonc must not carry an `mcp` block of its own.
+has_path home-files/.config/mcp/mcp.json
+contains home-files/.config/mcp/mcp.json '"filesystem"'
+has_path home-files/.config/opencode/opencode.json
+contains home-files/.config/opencode/opencode.json "$HOMEDIR/hacking/"
+# fx: settings.json is synced by the launcher (fx rejects links), mcp.json is
+# generated at launch, the rest are live links.
+links_to .config/fx/settings.json "$HOMEDIR/dotfiles/fx/settings.json"
+links_to .config/fx/mcp.overrides.json "$HOMEDIR/dotfiles/fx/mcp.overrides.json"
+links_to .fx/agents "$HOMEDIR/dotfiles/fx/agents"
+links_to .fx/themes "$HOMEDIR/dotfiles/fx/themes"
+links_to .fx/AGENTS.md "$HOMEDIR/dotfiles/fx/AGENTS.md"
+lacks_path home-files/.fx/mcp.json
+# gh comes from programs.gh now, with ssh as the git protocol.
+has_path home-files/.config/gh/config.yml
+contains home-files/.config/gh/config.yml 'git_protocol: ssh'
 
 if [[ $failures -gt 0 ]]; then
   echo "$failures of $count assertions failed"

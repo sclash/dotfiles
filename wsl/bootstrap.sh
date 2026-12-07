@@ -35,13 +35,26 @@ REPO=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || dirname "$S
 FLAKE="$REPO/wsl"
 AGE_KEY_FILE=${AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
 SOPS_CONFIG=${SOPS_CONFIG:-$FLAKE/.sops.yaml}
+# The one list of names, shared with NixOS through a symlink.
+TEMPLATE=${TEMPLATE:-$FLAKE/secrets/template.yaml}
+# Legacy: the committed file with several instances' keys. Only used when
+# SECRETS_FILE or DOTFILES_WSL_SECRETS names it explicitly.
+SECRETS_FILE_EXPLICIT=${SECRETS_FILE:+1}
 SECRETS_FILE=${SECRETS_FILE:-$FLAKE/secrets/secrets.yaml}
+# This machine's own file, created from the template, as on NixOS.
 LOCAL_SECRETS=${LOCAL_SECRETS:-$HOME/.config/sops-nix/wsl-secrets.yaml}
 ACTIVE_SECRETS=""
+CREATE_LOCAL=0
 DO_NEW_SECRETS=0
-SECRET_KEYS=(github_pat openrouter opencode cheaper_inference)
 DRY_RUN=${DRY_RUN:-0}
 LOCALE_GEN=${LOCALE_GEN:-/etc/locale.gen}
+
+# Names come from the template, so a new credential is one line there and
+# nothing here. Read at source time: the status helpers below need it.
+template_names() {
+  sed -nE 's/^([A-Za-z0-9_.-]+): null$/\1/p' "$TEMPLATE" 2>/dev/null
+}
+mapfile -t SECRET_KEYS < <(template_names)
 
 run() {
   if ((DRY_RUN)); then
@@ -115,20 +128,26 @@ secrets_status() {
   fi
 }
 
-# Pick the secrets file this run should use: an explicit override, this
-# instance's local file if it exists, otherwise the shared committed file.
+# Pick the secrets file this run uses: an explicit override, an explicitly named
+# shared file, this machine's own file, or a new local file created from the
+# template (the NixOS model). Without DOTFILES_WSL_SECRETS/SECRETS_FILE the
+# per-machine file wins, and is created when missing.
 resolve_secrets() {
   if [[ -n "${DOTFILES_WSL_SECRETS:-}" ]]; then
     ACTIVE_SECRETS=$DOTFILES_WSL_SECRETS
+  elif [[ -n "${SECRETS_FILE_EXPLICIT:-}" && -f "$SECRETS_FILE" ]]; then
+    ACTIVE_SECRETS=$SECRETS_FILE
   elif [[ -f "$LOCAL_SECRETS" ]]; then
     ACTIVE_SECRETS=$LOCAL_SECRETS
   else
-    ACTIVE_SECRETS=$SECRETS_FILE
+    ACTIVE_SECRETS=$LOCAL_SECRETS
+    CREATE_LOCAL=1
   fi
 }
 
-# Create a local, encrypted secrets file with the required keys and empty
-# values. The switch continues; the user fills the values later.
+# Create this machine's encrypted secrets file from the template: every name
+# null, as nixos-installer does for a NixOS machine. The switch continues; the
+# user fills the values later.
 new_secrets() {
   local target=${DOTFILES_WSL_SECRETS:-$LOCAL_SECRETS}
   [[ "$target" == /* ]] || action_needed "DOTFILES_WSL_SECRETS must be an absolute path"
@@ -139,16 +158,20 @@ new_secrets() {
   fi
   [[ -n "${PUBKEY:-}" ]] || action_needed "age public key is not available; re-run without --dry-run."
   [[ -f "$SOPS_CONFIG" ]] || action_needed "missing sops config: $SOPS_CONFIG"
+  [[ -f "$TEMPLATE" ]] || action_needed "missing secrets template: $TEMPLATE"
   local dir template tmp
   dir=$(dirname "$target")
   if ((DRY_RUN)); then
     run mkdir -p -m 700 "$dir"
-    echo "DRY-RUN: env SOPS_AGE_KEY_FILE=$AGE_KEY_FILE nix run $FLAKE#sops -- --config $SOPS_CONFIG --encrypt --age $PUBKEY --filename-override secrets/secrets.yaml --input-type yaml --output-type yaml <template> > $target"
+    echo "DRY-RUN: env SOPS_AGE_KEY_FILE=$AGE_KEY_FILE nix run $FLAKE#sops -- --config $SOPS_CONFIG --encrypt --age $PUBKEY --filename-override secrets/secrets.yaml --input-type yaml --output-type yaml $TEMPLATE > $target"
     return 0
   fi
   template=$(mktemp) || action_needed "could not create a temporary file"
+  cp "$TEMPLATE" "$template" || {
+    rm -f "$template"
+    action_needed "could not read $TEMPLATE"
+  }
   chmod 600 "$template"
-  printf '%s: ""\n' "${SECRET_KEYS[@]}" > "$template"
   run mkdir -p -m 700 "$dir" || {
     rm -f "$template"
     action_needed "could not create $dir"
@@ -176,7 +199,7 @@ new_secrets() {
   }
   rm -f "$template"
   ACTIVE_SECRETS=$target
-  echo "bootstrap: created $target with empty values; continuing."
+  echo "bootstrap: created $target from $TEMPLATE; every name is null until you fill it."
   echo "bootstrap: fill them later through sops:"
   echo "  EDITOR=vi SOPS_AGE_KEY_FILE=$AGE_KEY_FILE nix run $FLAKE#sops -- --config $SOPS_CONFIG --filename-override secrets/secrets.yaml $target"
   echo "bootstrap: sops opens \$EDITOR; do not edit the encrypted file directly."
@@ -354,6 +377,12 @@ register_shared_recipient() {
 
 check_secrets() {
   local status pub=${PUBKEY:-<this instance\'s age public key>}
+  # A dry run describes the file instead of writing it; it would exist with all
+  # names null, which is a warning, never a stop.
+  if [[ ! -f "$ACTIVE_SECRETS" ]] && ((DRY_RUN && (CREATE_LOCAL || DO_NEW_SECRETS))); then
+    echo "bootstrap: $ACTIVE_SECRETS would be created from $TEMPLATE (all null); continuing."
+    return 0
+  fi
   status=$(secrets_status "$SOPS_CONFIG" "$ACTIVE_SECRETS")
   case "$status" in
     ok) ;;
@@ -390,17 +419,22 @@ Remove it and re-run:
       fi
       ;;
     empty-keys:*)
+      # Same rule as a missing name: unset values do not stop the install.
       if [[ "$ACTIVE_SECRETS" == "$SECRETS_FILE" ]]; then
-        action_needed "the shared secrets file has empty values: ${status#empty-keys:}. Fill them:
-  nix run $FLAKE#sops -- --config \"$SOPS_CONFIG\" --filename-override secrets/secrets.yaml \"$ACTIVE_SECRETS\""
+        echo "bootstrap: $ACTIVE_SECRETS has empty values: ${status#empty-keys:}"
+      else
+        echo "bootstrap: local secrets are empty (${status#empty-keys:}); continuing."
       fi
-      echo "bootstrap: local secrets are empty (${status#empty-keys:}); continuing."
-      echo "bootstrap: fill them later through sops:"
-      echo "  EDITOR=vi SOPS_AGE_KEY_FILE=$AGE_KEY_FILE nix run $FLAKE#sops -- --config $SOPS_CONFIG --filename-override secrets/secrets.yaml $ACTIVE_SECRETS"
+      echo "bootstrap: fill them when convenient:"
+      echo "  nix run $FLAKE#sops -- --config \"$SOPS_CONFIG\" --filename-override secrets/secrets.yaml \"$ACTIVE_SECRETS\""
       ;;
     missing-keys:*)
-      action_needed "$ACTIVE_SECRETS lacks: ${status#missing-keys:}. Add them:
-  nix run $FLAKE#sops -- --config \"$SOPS_CONFIG\" --filename-override secrets/secrets.yaml \"$ACTIVE_SECRETS\""
+      # Undeclared, not fatal: wsl/modules/sops.nix declares only the
+      # names the file has, so the instance keeps every secret it does have.
+      echo "bootstrap: $ACTIVE_SECRETS lacks: ${status#missing-keys:}."
+      echo "bootstrap: they stay undeclared (sops-nix would install nothing otherwise); continuing."
+      echo "bootstrap: add them when convenient:"
+      echo "  nix run $FLAKE#sops -- --config \"$SOPS_CONFIG\" --filename-override secrets/secrets.yaml \"$ACTIVE_SECRETS\""
       ;;
   esac
 }
@@ -514,6 +548,7 @@ main() {
 
   check_not_root
   check_location
+  ((${#SECRET_KEYS[@]})) || action_needed "no names in $TEMPLATE"
   if [[ -n "$recipient" ]]; then
     add_recipient "$recipient"
     return 0
@@ -526,11 +561,12 @@ main() {
   ensure_submodules
   ensure_age_key
   resolve_secrets
-  if [[ "$ACTIVE_SECRETS" == "$SECRETS_FILE" ]] && ((!DO_NEW_SECRETS)); then
-    register_shared_recipient
-  fi
-  if ((DO_NEW_SECRETS)); then
+  if ((CREATE_LOCAL || DO_NEW_SECRETS)); then
     new_secrets
+  fi
+  # Only the legacy shared file needs this instance registered as a recipient.
+  if [[ "$ACTIVE_SECRETS" == "$SECRETS_FILE" ]]; then
+    register_shared_recipient
   fi
   check_secrets
   switch
