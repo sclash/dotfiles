@@ -12,6 +12,7 @@
   programs.uv = {
     enable = true;
     package = pkgs.uv;
+    python.versions = ["3.14"];
     tool.packages = [
       "graphifyy"
       "graphifyy[mcp]"
