@@ -49,7 +49,7 @@ property color border:          "#2a2a2a"      // subtle outline
 property color borderActive:    "#3a3a3a"      // card outline
 property color borderSelected:  "#4a4a4a"      // selected outline — muted grey
 property color shadow:          "#0a0a0a"
-property color overlay:         "#00000099"    // full-screen dim behind launchers
+property color overlay:         "#99000000"    // full-screen dim behind launchers (60% black)
 ```
 
 **State is conveyed by borders, not backgrounds.** `bgHover`/`bgActive`/`bgSelected`

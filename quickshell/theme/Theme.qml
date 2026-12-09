@@ -32,7 +32,7 @@ QtObject {
     property color borderActive:    "#3a3a3a"
     property color borderSelected:  "#4a4a4a"      // selected outline — muted grey
     property color shadow:          "#0a0a0a"
-    property color overlay:         "#00000099"    // dim overlay
+    property color overlay:         "#99000000"    // 60% black dim overlay
 
     // Rounding — Omarchy uses Style.cornerRadius (Hyprland rounding 7) but bar is flat
     property int roundingBar:       0             // flat top bar, no pill
