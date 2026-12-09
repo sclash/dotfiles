@@ -1,4 +1,4 @@
-python-preference = "system"
+python-preference = "managed"
 
 [pip]
 python = "3.14.7"
