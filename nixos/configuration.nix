@@ -22,8 +22,8 @@
     # flake.nix from /etc/nixos.
     # ./tmux.nix
     ./sops.nix
-    ./hardware-devices/printers.nix
-    ./hardware-devices/scanners.nix
+    # ./hardware-devices/printers.nix
+    # ./hardware-devices/scanners.nix
     ./hardware-devices/fingerprint.nix
     ./hardware-devices/face.nix
     inputs.walker.nixosModules.default
@@ -399,10 +399,10 @@
       ## scanner utility (printer drivers live under services.printing.drivers).
       ## withNonFreePlugins provides the network scanning module; without it
       ## the GUI cannot discover network scanners.
-      lib.optional (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.epsonscan2)
-        (pkgs.epsonscan2.override { withNonFreePlugins = true; })
+      # lib.optional (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.epsonscan2)
+      #   (pkgs.epsonscan2.override { withNonFreePlugins = true; })
 
-    ++
+    # ++
 
     (with pkgs; [
       chromium
