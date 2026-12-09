@@ -4,6 +4,7 @@
   pkgs,
   pkgs-master,
   dotfiles,
+  fx-sh,
   ...
 }:
 let

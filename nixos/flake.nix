@@ -124,12 +124,12 @@
             });
             # nixpkgs is stuck at 0.0.16; drop this once nixpkgs >= 0.0.17
             fx-sh = prev.fx-sh.overrideAttrs (finalAttrs: prevAttrs: {
-              version = "0.0.18";
+              version = "0.0.19";
               src = prev.fetchFromGitHub {
                 owner = "vercel-labs";
                 repo = "fx";
                 tag = "v${finalAttrs.version}";
-                hash = "sha256-4fO/tDl1BwP1ZMFx2s9GK/vBd74dGe8KDdN6B5/+A2E=";
+                hash = "sha256-royOAv2l2m/IhCZqHAV1E5VuC0TDCzJyMowmgZ7alu4=";
               };
             });
             # opencode = prev.opencode.overrideAttrs (finalAttrs: prevAttrs: {
