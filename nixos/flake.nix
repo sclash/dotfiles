@@ -123,13 +123,16 @@
               src = inputs.ripwire-src;
             });
             # nixpkgs is stuck at 0.0.16; drop this once nixpkgs >= 0.0.17
+
+	    # To get fx-sh sha256
+	    # nix-prefetch-url --unpack https://github.com/vercel-labs/fx/archive/refs/tags/v0.0.20.tar.gz | xargs nix hash convert --hash-algo sha256 --to sri
             fx-sh = prev.fx-sh.overrideAttrs (finalAttrs: prevAttrs: {
-              version = "0.0.19";
+              version = "0.0.20";
               src = prev.fetchFromGitHub {
                 owner = "vercel-labs";
                 repo = "fx";
                 tag = "v${finalAttrs.version}";
-                hash = "sha256-royOAv2l2m/IhCZqHAV1E5VuC0TDCzJyMowmgZ7alu4=";
+                hash = "sha256-zZLMPM8X0vvn7I+EpsQ0wkH0IvB0QYGuAXsxk1qyAWs=";
               };
             });
             # opencode = prev.opencode.overrideAttrs (finalAttrs: prevAttrs: {
