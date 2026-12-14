@@ -160,7 +160,6 @@ in
       # python313Packages.markitdown
       playwright
       telegram-desktop
-      opencode-desktop
       slack
 
       sshfs
@@ -172,6 +171,7 @@ in
       # rtk init -g opencode
       # rtk
       agent-browser
+      opencode-desktop
       kaggle
       # deepseek-harness
     ]);
