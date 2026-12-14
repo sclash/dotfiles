@@ -160,6 +160,7 @@ in
       # python313Packages.markitdown
       playwright
       telegram-desktop
+      opencode-desktop
       slack
 
       sshfs
