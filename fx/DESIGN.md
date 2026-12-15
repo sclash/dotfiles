@@ -317,16 +317,16 @@ reviewer entirely.
 
 Model choice for the reviewer is a cost decision. A custom connection defaults
 its reviewer to the selected model, so a session on an expensive model would
-also use it for every safety review. Both connections pin `reviewer_model` to
+also use it for every safety review. Each connection pins `reviewer_model` to
 the flash model used for coding. `title_model` is pinned the same way; it names
 sessions from the first prompt.
 
 Reasoning effort is declared per model as `reasoning_efforts` with the request
-fragment the endpoint expects. Both current endpoints accept
-`reasoning_effort: low|medium|high`; this was verified directly against the
-OpenAI-compatible APIs before adding the levels. With no level selected
-(`effort: auto`), fx sends no effort field. `/effort` and Ctrl+T only offer
-levels a model declares.
+fragment the endpoint expects. The `opencode-go` and `openrouter` endpoints
+accept `reasoning_effort: low|medium|high` (and `max`); the
+`cheaper-inference` flash models declare `none|low|high|max` to match the
+OpenCode configuration. With no level selected (`effort: auto`), fx sends no
+effort field. `/effort` and Ctrl+T only offer levels a model declares.
 
 ## Secrets
 

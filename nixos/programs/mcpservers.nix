@@ -122,6 +122,11 @@ in
         ];
         disabled = true;
       };
+      cheaper-inference = {
+      	url =  "https://api.cheaperinference.com/mcp";
+	headers.authorization = "/run/secrets/cheaper_inference";
+        disabled = true;
+      };
     };
   };
 }

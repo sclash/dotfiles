@@ -54,6 +54,10 @@
       			export OPENCODE="$(cat /run/secrets/opencode)"
       			export OPENCODE_API_KEY="$(cat /run/secrets/opencode)"
     		fi
+		if [ -f /run/secrets/cheaper_inference ]; then
+      			export CHEAPER_INFERENCE="$(cat /run/secrets/cheaper_inference)"
+      			export CHEAPER_INFERENCE_API_KEY="$(cat /run/secrets/cheaper_inference)"
+    		fi
 		if [ -f /run/secrets/openrouter_management_key ]; then
       			export OPENROUTER_MANAGEMENT_API="$(cat /run/secrets/openrouter_management_key)"
       			export OPENROUTER_MANAGEMENT_API_KEY="$(cat /run/secrets/openrouter_management_key)"

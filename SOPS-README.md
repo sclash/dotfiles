@@ -25,8 +25,8 @@ WSL has its own setup. See [wsl/README.md](wsl/README.md).
 | `nixos/sops.nix` | Installs each template name that has a value in this machine's file |
 | `nixos/sync-secrets.sh` | Runs before every `update`. Adds new template names to this machine's file as `null` |
 | `/run/secrets/<name>` (0600, your user) | The decrypted values, recreated at every activation |
-| `nixos/programs/zsh.nix` | Exports `github_pat` and `openrouter` to every new zsh |
-| `my-opencode/v2/opencode.jsonc` | Reads `openrouter`, `opencode` and `cheaper_inference` |
+| `nixos/programs/zsh.nix` | Exports secret-backed API keys, including `CHEAPER_INFERENCE_API_KEY`, to every new zsh |
+| `my-opencode/v2/opencode.jsonc` and `fx/settings.json` | Read `openrouter`, `opencode` and `cheaper_inference` |
 
 sops-nix reads the secrets file at activation, so its values never enter the Nix store. sops leaves names and `null` readable in the encrypted file, which is how a rebuild can tell what's filled in without the key.
 

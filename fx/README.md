@@ -65,24 +65,26 @@ update
 
 ## Providers
 
-Two custom OpenAI-compatible connections are configured:
+Three custom OpenAI-compatible connections are configured:
 
 | Connection | Endpoint | Key | Default model |
 |---|---|---|---|
 | `opencode-go` | `https://opencode.ai/inference/go/openai/v1` | `OPENCODE_API_KEY` | `deepseek-v4.1-flash` |
 | `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4.1-flash-1017` |
+| `cheaper-inference` | `https://api.cheaperinference.com/v1` | `CHEAPER_INFERENCE_API_KEY` | `deepseek-v4.1-flash-1214` |
 
 `opencode-go` is the selected provider.
 
-Both connections pin `reviewer_model` and `title_model` to the flash model, so
-`auto` mode's safety reviews and session titles do not spend the selected
-model's tokens.
+All three connections pin `reviewer_model` and `title_model` to the flash
+model, so `auto` mode's safety reviews and session titles do not spend the
+selected model's tokens.
 
 ### Switch provider
 
 ```bash
 fx provider opencode-go
 fx provider openrouter
+fx provider cheaper-inference
 ```
 
 The choice is saved in `~/.fx/settings.json`; the wrapper writes it back to
@@ -112,10 +114,11 @@ IDs.
 
 ### Reasoning effort
 
-Both models declare `low`, `medium`, and `high` under `reasoning_efforts`. Use
-`/effort` inside fx or Ctrl+T to cycle through them. The saved effort is
-`auto` by default, which sends no effort field; the choice is stored as a
-personal preference, not in this repository.
+The `opencode-go` and `openrouter` models declare `low`, `medium`, `high`, and
+`max` under `reasoning_efforts`; the `cheaper-inference` flash models declare
+`none`, `low`, `high`, and `max`. Use `/effort` inside fx or Ctrl+T to cycle
+through them. The saved effort is `auto` by default, which sends no effort
+field; the choice is stored as a personal preference, not in this repository.
 
 ### OpenCode Go session header
 
@@ -140,6 +143,7 @@ interactive zsh starts:
 ```text
 OPENROUTER_API_KEY
 OPENCODE_API_KEY
+CHEAPER_INFERENCE_API_KEY
 GITHUB_PERSONAL_ACCESS_TOKEN / GH_TOKEN
 HF_TOKEN
 GROQ_API_KEY

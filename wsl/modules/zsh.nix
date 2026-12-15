@@ -44,6 +44,7 @@
 	      ${guarded "hf_token" [ "HF_TOKEN" ]}
 	      ${guarded "openrouter" [ "OPENROUTER_API" "OPENROUTER_API_KEY" ]}
 	      ${guarded "opencode" [ "OPENCODE" "OPENCODE_API_KEY" ]}
+	      ${guarded "cheaper_inference" [ "CHEAPER_INFERENCE" "CHEAPER_INFERENCE_API_KEY" ]}
 	      ${guarded "openrouter_management_key" [ "OPENROUTER_MANAGEMENT_API" "OPENROUTER_MANAGEMENT_API_KEY" ]}
 	      ${guarded "groq" [ "GROQ_API_KEY" ]}
 

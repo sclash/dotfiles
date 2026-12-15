@@ -151,14 +151,14 @@ contains $Z "$HOMEDIR/dotfiles/scripts/tmux-sessionizer.sh"
 contains $Z 'show_eza_tree'
 # Secrets may not be decrypted yet (first login, missing key): guard every read.
 # Every name the file has gets a guarded read; a name it lacks must not be
-# referenced at all (it has no declared path). cheaper_inference is declared
-# but not exported.
+# referenced at all (it has no declared path).
 declare -A zsh_vars=(
   [github_pat]="GITHUB_PERSONAL_ACCESS_TOKEN"
   [github_pat_classic]="GH_TOKEN"
   [hf_token]="HF_TOKEN"
   [openrouter]="OPENROUTER_API_KEY"
   [opencode]="OPENCODE_API_KEY"
+  [cheaper_inference]="CHEAPER_INFERENCE_API_KEY"
   [openrouter_management_key]="OPENROUTER_MANAGEMENT_API"
   [groq]="GROQ_API_KEY"
 )
