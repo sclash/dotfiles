@@ -127,6 +127,14 @@ in
 	headers.authorization = "/run/secrets/cheaper_inference";
         disabled = true;
       };
+	libgen = {
+	    command = "npx";
+	    args =[
+		    "-y"
+		    "@jmrp.io/libgen-mcp"
+	    ]; 
+        	disabled = true;
+  	};
     };
   };
 }
