@@ -56,6 +56,7 @@ in
     ./programs/ripwire.nix
     ./programs/rex.nix
     ./programs/sioyek.nix
+    ./programs/lean.nix
   ];
 
   nix.settings.experimental-features = [
@@ -82,10 +83,10 @@ in
   # Prepending the master gcc lib makes the shadow newest-wins, so it can never be
   # older than the newest binary on PATH. The nix-ld dir stays second as the broad
   # fallback for libz, libzstd, libuuid, libgomp, etc.
-  home.sessionVariables.LD_LIBRARY_PATH = lib.concatStringsSep ":" [
-    "${pkgs-master.stdenv.cc.cc.lib}/lib"
-    "/run/current-system/sw/share/nix-ld/lib"
-  ];
+  # home.sessionVariables.LD_LIBRARY_PATH = lib.concatStringsSep ":" [
+  #   "${pkgs-master.stdenv.cc.cc.lib}/lib"
+  #   "/run/current-system/sw/share/nix-ld/lib"
+  # ];
 
   # --- GTK / libadwaita theming ---
   # Hyprland's `gsettings` calls (hypr/hyprland.lua) fail with "No schemas
