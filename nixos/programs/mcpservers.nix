@@ -127,6 +127,11 @@ in
 	headers.authorization = "/run/secrets/cheaper_inference";
         disabled = true;
       };
+      kaggle = {
+      	url =  "https://www.kaggle.com/mcp";
+	headers.authorization = "/run/secrets/kaggle_api_token";
+        disabled = true;
+      };
 	libgen = {
 	    command = "npx";
 	    args =[
@@ -135,6 +140,14 @@ in
 	    ]; 
         	disabled = true;
   	};
+      lean-lsp-mcp = {
+        command = "nix";
+        args = [
+          "run"
+          "nixpkgs#lean-lsp-mcp"
+        ];
+        disabled = true;
+      };
     };
   };
 }
