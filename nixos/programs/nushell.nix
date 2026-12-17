@@ -12,6 +12,8 @@
   programs.nushell = {
     enable = true;
     package = pkgs-unstable.nushell;
+    # Keep the pre-26.11 behavior now that the default flipped to true.
+    loadSessionVariables = false;
     # plugins = with pkgs; [
     # 	nushellPlugins.formats
     # 	nushellPlugins.polars

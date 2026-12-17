@@ -17,5 +17,5 @@
     };
   };
 
-  home.packages = [ pkgs.texlive.combined.scheme-small ];
+  home.packages = [ pkgs.texliveSmall ];
 }

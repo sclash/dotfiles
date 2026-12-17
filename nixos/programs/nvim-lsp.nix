@@ -42,7 +42,7 @@ in
       tailwindcss-language-server
       vscode-langservers-extracted
       astro-language-server
-      dockerfile-language-server-nodejs
+      dockerfile-language-server
       docker-compose-language-service
       zls
       markdown-oxide
