@@ -159,6 +159,7 @@ in
       # rtk init -g opencode
       # rtk
       agent-browser
+      kaggle
     ]);
 
   programs.git = {

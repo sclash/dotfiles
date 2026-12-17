@@ -65,6 +65,9 @@
 		if [ -f /run/secrets/groq ]; then
       			export GROQ_API_KEY="$(cat /run/secrets/groq)"
     		fi
+		if [ -f /run/secrets/kaggle_api_token ]; then
+      			export KAGGLE_API_TOKEN="$(cat /run/secrets/kaggle_api_token)"
+    		fi
             show_eza_tree() {
             	level_arg=''${1:-2}
             	eza --tree --level="$level_arg" --long --icons --git
