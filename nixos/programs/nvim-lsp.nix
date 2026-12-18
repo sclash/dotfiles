@@ -27,6 +27,20 @@ let
   debugpy-adapter = pkgs.writeShellScriptBin "debugpy-adapter" ''
     exec "${debugpy-env}/bin/python" -m debugpy.adapter "$@"
   '';
+
+  # texlivePackages.latexindent sets meta.outputsToInstall = [], so
+  # home-manager's buildEnv silently drops it. Expose just the binary.
+  latexindent = pkgs.runCommand "latexindent-${pkgs.texlivePackages.latexindent.version}" { } ''
+    mkdir -p $out/bin
+    ln -s ${pkgs.texlivePackages.latexindent}/bin/latexindent $out/bin/latexindent
+  '';
+
+  # astro-ls requires a TypeScript <= 6 SDK (TS 7 dropped tsserverlibrary.js).
+  # Prints typescript_5's tsdk path; keeping TS 5 in a lib-only helper avoids
+  # the tsc/tsserver collision with the system typescript 7 package.
+  astro-tsdk = pkgs.writeShellScriptBin "astro-tsdk" ''
+    echo "${pkgs.typescript_5}/lib/node_modules/typescript/lib"
+  '';
 in
 {
   home.packages =
@@ -49,10 +63,15 @@ in
       texlab
       emmet-language-server
       gopls
+      yaml-language-server
 
       # --- Formatters (replaces mason-tool-installer ensure_installed) ---
       prettier
       black
+      nixfmt-rfc-style
+      rustfmt
+      shfmt
+      nufmt
 
       # --- DAP adapters (replaces mason-nvim-dap ensure_installed) ---
       delve
@@ -61,5 +80,7 @@ in
     ++ [
       codelldb
       debugpy-adapter
+      latexindent
+      astro-tsdk
     ];
 }
