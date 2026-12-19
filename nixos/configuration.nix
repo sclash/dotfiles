@@ -57,8 +57,8 @@
   # Enable Avahi (Bonjour) for network discovery
   services.avahi = {
     enable = true;
-    nssmdns4 = true;      # Allows resolving .local hostnames
-    openFirewall = true;  # Opens UDP port 5353 for mDNS discovery
+    nssmdns4 = true; # Allows resolving .local hostnames
+    openFirewall = true; # Opens UDP port 5353 for mDNS discovery
   };
   # networking.wireless is left unset: with the default wpa_supplicant backend
   # the NetworkManager module enables wpa_supplicant itself (dbusControlled).
@@ -79,14 +79,16 @@
   # the stream fails with "Sink error". The GOTO skips that one rule and
   # leaves every other RUN (IPv6 privacy, systemd-sysctl) in place. Both
   # halves live in 99-local.rules; mkBefore/mkAfter wrap the module's rule.
-  services.udev.extraRules = lib.mkIf config.networking.wireless.dbusControlled (lib.mkMerge [
-    (lib.mkBefore ''
-      ACTION=="add|remove", SUBSYSTEM=="net", ENV{DEVTYPE}=="wlan", GOTO="dotfiles_skip_wpa_restart"
-    '')
-    (lib.mkAfter ''
-      LABEL="dotfiles_skip_wpa_restart"
-    '')
-  ]);
+  services.udev.extraRules = lib.mkIf config.networking.wireless.dbusControlled (
+    lib.mkMerge [
+      (lib.mkBefore ''
+        ACTION=="add|remove", SUBSYSTEM=="net", ENV{DEVTYPE}=="wlan", GOTO="dotfiles_skip_wpa_restart"
+      '')
+      (lib.mkAfter ''
+        LABEL="dotfiles_skip_wpa_restart"
+      '')
+    ]
+  );
   # NixOS runs wpa_supplicant as the unprivileged wpa_supplicant user, but
   # NetworkManager's D-Bus policy lets non-root senders reach it only on a
   # fixed list of interfaces (org.freedesktop.DBus.Properties and NM's own).
@@ -273,7 +275,7 @@
   # Don't add TLP or auto-cpufreq alongside it, because they conflict.
   services.power-profiles-daemon.enable = true;
   services.fwupd.enable = true; # firmware updates, on any machine with LVFS support
-  services.udisks2.enable = true;   # udisksctl backend for UsbService (quickshell USB-Manager)
+  services.udisks2.enable = true; # udisksctl backend for UsbService (quickshell USB-Manager)
 
   # Enable touchpad support (enabled default in most desktopManager).
   # services.libinput.enable = true;
@@ -402,112 +404,112 @@
       # lib.optional (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.epsonscan2)
       #   (pkgs.epsonscan2.override { withNonFreePlugins = true; })
 
-    # ++
+      # ++
 
-    (with pkgs; [
-      chromium
-      chromedriver
-      undetected-chromedriver
-      google-chrome
+      (with pkgs; [
+        chromium
+        chromedriver
+        undetected-chromedriver
+        google-chrome
 
-      firefox-bin
-      # git
-      nix-prefetch-git
-      lazygit
-      btop
-      htop
-      # needed by flameshot + xdg-desktop-portal-hyprland (Screenshot portal)
-      grim
-      slurp
-      wget
-      # kitty
-      xorg.xrandr
-      # gtkd
-      pkg-config
-      # wofi
-      nautilus
-      gnome-themes-extra
-      # required by gsettings gtk-theme "adw-gtk3-dark" (hyprland.conf) —
-      # makes xdg portal file dialogs + GTK3 popups render dark
-      adw-gtk3
-      # gnome-control-center
-      # nwg-look
-      evince
+        firefox-bin
+        # git
+        nix-prefetch-git
+        lazygit
+        btop
+        htop
+        # needed by flameshot + xdg-desktop-portal-hyprland (Screenshot portal)
+        grim
+        slurp
+        wget
+        # kitty
+        xorg.xrandr
+        # gtkd
+        pkg-config
+        # wofi
+        nautilus
+        gnome-themes-extra
+        # required by gsettings gtk-theme "adw-gtk3-dark" (hyprland.conf) —
+        # makes xdg portal file dialogs + GTK3 popups render dark
+        adw-gtk3
+        # gnome-control-center
+        # nwg-look
+        evince
 
-      # nodejs
-      # nodePackages.typescript
+        # nodejs
+        # nodePackages.typescript
 
-      # llvmPackages.clang
-      # llvmPackages.clang-tools
-      # llvmPackages.libclang
+        # llvmPackages.clang
+        # llvmPackages.clang-tools
+        # llvmPackages.libclang
 
-      llvmPackages_latest.lldb
-      llvmPackages_latest.libllvm
-      llvmPackages_latest.libcxx
-      llvmPackages_latest.clang
-      gcc
-      glib
-      glibc
-      libgcc
-      bear
-      gdb
-      rr
-      perf
-      hyperfine
-      gnumake
-      valgrind
+        llvmPackages_latest.lldb
+        llvmPackages_latest.libllvm
+        llvmPackages_latest.libcxx
+        llvmPackages_latest.clang
+        gcc
+        glib
+        glibc
+        libgcc
+        bear
+        gdb
+        rr
+        perf
+        hyperfine
+        gnumake
+        valgrind
 
-      lua
+        lua
 
-      dbus
+        dbus
 
-      zoxide
-      bat
+        zoxide
+        bat
 
-      docker
-      docker-compose
-      docker-compose-language-service
+        docker
+        docker-compose
+        docker-compose-language-service
 
-      # sway
-      # waybar
-      hyprpicker
-      hyprpaper
-      hyprlock
-      wlr-randr
-      pywal
-      # swaynotificationcenter
+        # sway
+        # waybar
+        hyprpicker
+        hyprpaper
+        hyprlock
+        wlr-randr
+        pywal
+        # swaynotificationcenter
 
-      gvfs
-      libnotify
-      # inputs.ashell.defaultPackage.${pkgs.system}
-      # inputs.elephant.packages.${pkgs.system}.default
+        gvfs
+        libnotify
+        # inputs.ashell.defaultPackage.${pkgs.system}
+        # inputs.elephant.packages.${pkgs.system}.default
 
-      inputs.walker.packages.${pkgs.system}.default
-      inputs.elephant.packages.${pkgs.system}.default
-      lm_sensors
-      upower
-      bluez
-      bluez-tools
-      wireplumber
-      networkmanager
-      util-linux
-      inputs.nixd.packages.${pkgs.system}.default
+        inputs.walker.packages.${pkgs.system}.default
+        inputs.elephant.packages.${pkgs.system}.default
+        lm_sensors
+        upower
+        bluez
+        bluez-tools
+        wireplumber
+        networkmanager
+        util-linux
+        inputs.nixd.packages.${pkgs.system}.default
 
-      # tmux
-      # zellij
+        # tmux
+        # zellij
 
-      # zsh
-      # oh-my-zsh
-      # zsh-autosuggestions
-      # zsh-history
-      # zsh-powerlevel10k
+        # zsh
+        # oh-my-zsh
+        # zsh-autosuggestions
+        # zsh-history
+        # zsh-powerlevel10k
 
-      fd
-      jq
-      starship
-      xclip
-      wl-clipboard
-    ])
+        fd
+        jq
+        starship
+        xclip
+        wl-clipboard
+      ])
 
     ++
 
@@ -526,11 +528,11 @@
         rustc
         cargo
         zig
-	herdr-core
+        herdr-core
         # inputs.nixd.packages.${pkgs.system}.default
       ])
 
-      ;
+  ;
 
   # nix.nixPath = [ "nixpkgs=${inputs.nixpkgs}" ];
 

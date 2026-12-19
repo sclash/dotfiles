@@ -105,51 +105,59 @@
         inherit system;
         config.allowUnfree = true;
       };
-      mkPkgsUnstable = hostSystem: import nixpkgs-unstable {
-        system = hostSystem;
-        config.allowUnfree = true;
-      };
-      mkPkgsMaster = hostSystem: import nixpkgs-master {
-        system = hostSystem;
-        config.allowUnfree = true;
-        overlays = [
-          (final: prev: {
-            ripwire = prev.ripwire.overrideAttrs (finalAttrs: prevAttrs: {
-              version = builtins.head (
-                builtins.match ".*project\\(ripwire VERSION ([0-9]+\\.[0-9]+\\.[0-9]+).*" (
-                  builtins.readFile "${inputs.ripwire-src}/CMakeLists.txt"
-                )
+      mkPkgsUnstable =
+        hostSystem:
+        import nixpkgs-unstable {
+          system = hostSystem;
+          config.allowUnfree = true;
+        };
+      mkPkgsMaster =
+        hostSystem:
+        import nixpkgs-master {
+          system = hostSystem;
+          config.allowUnfree = true;
+          overlays = [
+            (final: prev: {
+              ripwire = prev.ripwire.overrideAttrs (
+                finalAttrs: prevAttrs: {
+                  version = builtins.head (
+                    builtins.match ".*project\\(ripwire VERSION ([0-9]+\\.[0-9]+\\.[0-9]+).*" (
+                      builtins.readFile "${inputs.ripwire-src}/CMakeLists.txt"
+                    )
+                  );
+                  src = inputs.ripwire-src;
+                }
               );
-              src = inputs.ripwire-src;
-            });
-            # nixpkgs is stuck at 0.0.16; drop this once nixpkgs >= 0.0.17
+              # nixpkgs is stuck at 0.0.16; drop this once nixpkgs >= 0.0.17
 
-	    # To get fx-sh sha256
-	    # nix-prefetch-url --unpack https://github.com/vercel-labs/fx/archive/refs/tags/v0.0.20.tar.gz | xargs nix hash convert --hash-algo sha256 --to sri
-            fx-sh = prev.fx-sh.overrideAttrs (finalAttrs: prevAttrs: {
-              version = "0.0.20";
-              src = prev.fetchFromGitHub {
-                owner = "vercel-labs";
-                repo = "fx";
-                tag = "v${finalAttrs.version}";
-                hash = "sha256-zZLMPM8X0vvn7I+EpsQ0wkH0IvB0QYGuAXsxk1qyAWs=";
-              };
-            });
-            # opencode = prev.opencode.overrideAttrs (finalAttrs: prevAttrs: {
-            #   version =
-            #     (builtins.fromJSON (
-            #       builtins.readFile "${inputs.opencode-src}/packages/opencode/package.json"
-            #     )).version;
-            #   src = inputs.opencode-src;
-            #   passthru = prevAttrs.passthru // {
-            #     node_modules = prevAttrs.passthru.node_modules.overrideAttrs (old: {
-            #       outputHash = "sha256-3BXy+zxgav8IZCBtMS3cUZc3Vq/1WPQ8msGriwxUXmw=";
-            #     });
-            #   };
-            # });
-          })
-        ];
-      };
+              # To get fx-sh sha256
+              # nix-prefetch-url --unpack https://github.com/vercel-labs/fx/archive/refs/tags/v0.0.20.tar.gz | xargs nix hash convert --hash-algo sha256 --to sri
+              fx-sh = prev.fx-sh.overrideAttrs (
+                finalAttrs: prevAttrs: {
+                  version = "0.0.21";
+                  src = prev.fetchFromGitHub {
+                    owner = "vercel-labs";
+                    repo = "fx";
+                    tag = "v${finalAttrs.version}";
+                    hash = "sha256-taTdhXTUJkCG9xg3UE/yMI6e020S8SDTrzRYekzq/VE=";
+                  };
+                }
+              );
+              # opencode = prev.opencode.overrideAttrs (finalAttrs: prevAttrs: {
+              #   version =
+              #     (builtins.fromJSON (
+              #       builtins.readFile "${inputs.opencode-src}/packages/opencode/package.json"
+              #     )).version;
+              #   src = inputs.opencode-src;
+              #   passthru = prevAttrs.passthru // {
+              #     node_modules = prevAttrs.passthru.node_modules.overrideAttrs (old: {
+              #       outputHash = "sha256-3BXy+zxgav8IZCBtMS3cUZc3Vq/1WPQ8msGriwxUXmw=";
+              #     });
+              #   };
+              # });
+            })
+          ];
+        };
       # `system` only serves the standalone homeConfigurations and flake checks.
       # The NixOS system takes its architecture from the machine's hardware config.
       pkgs-unstable = mkPkgsUnstable system;
@@ -184,7 +192,10 @@
         {
           checks.generation = pkgs.runCommand "nixos-generation-check" { } ''
             bash ${./tests/check-generation.sh} \
-              ${pkgs.lib.escapeShellArg self.nixosConfigurations.default.config.home-manager.users.${username}.home.activationPackage} \
+              ${
+                pkgs.lib.escapeShellArg
+                  self.nixosConfigurations.default.config.home-manager.users.${username}.home.activationPackage
+              } \
               ${pkgs.lib.escapeShellArg self.homeConfigurations.default.config.home.homeDirectory} \
               ${pkgs.lib.escapeShellArg self.nixosConfigurations.default.config.sops.age.keyFile} \
               ${../my-opencode/v2/opencode.jsonc}
@@ -202,7 +213,8 @@
 
           checks.identity =
             assert self.nixosConfigurations.default.config.users.users.${username}.home == homeDirectory;
-            assert self.nixosConfigurations.default.config.services.greetd.settings.initial_session.user == username;
+            assert
+              self.nixosConfigurations.default.config.services.greetd.settings.initial_session.user == username;
             assert self.nixosConfigurations.default.config.sops.secrets.github_pat.owner == username;
             assert builtins.hasAttr username self.nixosConfigurations.default.config.home-manager.users;
             pkgs.runCommand "nixos-identity-check" { } "touch $out";
@@ -212,7 +224,11 @@
 
         nixosConfigurations = {
           default = inputs.nixpkgs.lib.nixosSystem {
-            modules = [ ./configuration.nix ] ++ machineModules ++ [
+            modules = [
+              ./configuration.nix
+            ]
+            ++ machineModules
+            ++ [
               inputs.sops-nix.nixosModules.sops
 
               {
