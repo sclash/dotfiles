@@ -136,8 +136,7 @@ in
   home.file = {
     # settings.json is the only file fx refuses to read through a link; it is
     # synced by the launcher above.
-    ".config/fx/settings.json".source =
-      config.lib.file.mkOutOfStoreSymlink fxSettings;
+    ".config/fx/settings.json".source = config.lib.file.mkOutOfStoreSymlink fxSettings;
 
     # fx follows these, so they can stay live out-of-store links. The agents
     # directory must be the link, not an individual profile: fx only lists

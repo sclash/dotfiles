@@ -33,30 +33,39 @@ in
 {
 
   imports = [
-# ./programs/swaync.nix
-# ./programs/sops.nix
-    ./programs/tmux/tmux.nix
+    # ./programs/swaync.nix
+    # ./programs/sops.nix
     ./programs/zsh.nix
     ./programs/gh.nix
     ./programs/uv/uv.nix
+    ./programs/lean.nix
     ./programs/starship.nix
     ./programs/atuin.nix
-    ./programs/obs.nix
-    ./programs/pandoc.nix
-    ./programs/claude-code/claude-code.nix
-    ./programs/mcpservers.nix
-    ./programs/zathura.nix
-    ./programs/opencode/opencode.nix
-    ./programs/fx-sh.nix
     ./programs/quickshell.nix
-    ./programs/herdr.nix
     ./programs/nvim-lsp.nix
     ./programs/devenv.nix
     ./programs/nushell.nix
     ./programs/ripwire.nix
+
+    ./programs/obs.nix
+
+    # Coding agents
+    ./programs/opencode/opencode.nix
+    ./programs/fx-sh.nix
+    ./programs/deepseek-harness.nix
+    ./programs/claude-code/claude-code.nix
+    ./programs/mcpservers.nix
+
+    # Terminal multiplexers
     ./programs/rex.nix
+    ./programs/herdr.nix
+    ./programs/tmux/tmux.nix
+
+    # pdf and markdown
     ./programs/sioyek.nix
-    ./programs/lean.nix
+    ./programs/pandoc.nix
+    ./programs/zathura.nix
+
   ];
 
   nix.settings.experimental-features = [
@@ -67,10 +76,10 @@ in
   #   PATH = "${my-dotfiles}/bin:${config.home.sessionVariables.PATH or ""}";
   # };
   home.sessionVariables = {
-  GITHUB_PERSONAL_ACCESS_TOKEN = "$(cat /run/secrets/github_pat 2>/dev/null)";
-  GH_TOKEN                     = "$(cat /run/secrets/github_pat 2>/dev/null)";
-  OPENROUTER_API               = "$(cat /run/secrets/openrouter 2>/dev/null)";
-};
+    GITHUB_PERSONAL_ACCESS_TOKEN = "$(cat /run/secrets/github_pat 2>/dev/null)";
+    GH_TOKEN = "$(cat /run/secrets/github_pat 2>/dev/null)";
+    OPENROUTER_API = "$(cat /run/secrets/openrouter 2>/dev/null)";
+  };
   home.sessionPath = [
     "$HOME/.local/bin"
   ];
@@ -96,9 +105,9 @@ in
   # dconf at activation time does not depend on that environment.
   dconf.enable = true;
   dconf.settings."org/gnome/desktop/interface" = {
-    color-scheme = "prefer-dark";  # GTK4 / libadwaita apps
-    gtk-theme = "adw-gtk3-dark";   # GTK3 apps
-    cursor-blink = false;          # was the third failing gsettings call
+    color-scheme = "prefer-dark"; # GTK4 / libadwaita apps
+    gtk-theme = "adw-gtk3-dark"; # GTK3 apps
+    cursor-blink = false; # was the third failing gsettings call
   };
 
   # --- Packages ---
@@ -161,6 +170,7 @@ in
       # rtk
       agent-browser
       kaggle
+      # deepseek-harness
     ]);
 
   programs.git = {

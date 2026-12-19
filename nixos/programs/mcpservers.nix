@@ -123,23 +123,23 @@ in
         disabled = true;
       };
       cheaper-inference = {
-      	url =  "https://api.cheaperinference.com/mcp";
-	headers.authorization = "/run/secrets/cheaper_inference";
+        url = "https://api.cheaperinference.com/mcp";
+        headers.authorization = "/run/secrets/cheaper_inference";
         disabled = true;
       };
       kaggle = {
-      	url =  "https://www.kaggle.com/mcp";
-	headers.authorization = "/run/secrets/kaggle_api_token";
+        url = "https://www.kaggle.com/mcp";
+        headers.authorization = "/run/secrets/kaggle_api_token";
         disabled = true;
       };
-	libgen = {
-	    command = "npx";
-	    args =[
-		    "-y"
-		    "@jmrp.io/libgen-mcp"
-	    ]; 
-        	disabled = true;
-  	};
+      libgen = {
+        command = "npx";
+        args = [
+          "-y"
+          "@jmrp.io/libgen-mcp"
+        ];
+        disabled = true;
+      };
       lean-lsp-mcp = {
         command = "nix";
         args = [

@@ -110,6 +110,43 @@
         import nixpkgs-unstable {
           system = hostSystem;
           config.allowUnfree = true;
+          overlays = [
+            (final: prev: {
+              deepseek-harness = prev.deepseek-harness.overrideAttrs (
+                finalAttrs: prevAttrs: {
+                  version = "0.3.0-rc.4";
+                  # To get the src sha256: set hash = lib.fakeHash, run
+                  #   nixos-rebuild build --flake ./nixos#default --impure
+                  # and copy the `got: sha256-...` value into hash.
+                  # (leaveDotGit/postFetch changes the hash, so plain
+                  # `nix-prefetch-url --unpack` would not match.)
+                  src = prev.fetchFromGitHub {
+                    owner = "deepseek-ai";
+                    repo = "deepseek-harness";
+                    tag = "dsh-v${finalAttrs.version}";
+                    hash = "sha256-3jbAPnPdRI7RNo4X8sfSAkcPoTODgWOyXV/hmO30bCE=";
+
+                    # Capture the commit hash at fetch time to avoid git build dependency
+                    leaveDotGit = true;
+                    postFetch = ''
+                      cd $out
+                      git rev-parse HEAD > .git-commit
+                      rm -rf .git
+                    '';
+                  };
+                  # To get the pnpmDeps sha256: set hash = lib.fakeHash, run
+                  #   nixos-rebuild build --flake ./nixos#default --impure
+                  # and copy the `got: sha256-...` value into hash.
+                  pnpmDeps = prev.fetchPnpmDeps {
+                    inherit (finalAttrs) pname version src;
+                    pnpm = prev.pnpm_11;
+                    fetcherVersion = 4;
+                    hash = "sha256-oevol6kvPwPsUuzVAzCaDhCf92OFB+hgJVa/0a/0GBg=";
+                  };
+                }
+              );
+            })
+          ];
         };
       mkPkgsMaster =
         hostSystem:
