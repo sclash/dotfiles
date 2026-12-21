@@ -1,0 +1,89 @@
+# Luciole palette — mapped from quickshell/theme/Theme.qml (Omarchy matte-black,
+# dark/monochrome, state via borders). Deployed as ~/.config/luciole via the
+# out-of-store symlink in nixos/programs/luciole.nix; edits apply live.
+#
+# Theme.qml token          colors.toml role
+# bgBar/bgLauncher #000000 surface, surface_container_low, surface_container
+# bgBarAlt         #1e1e1e surface_container_high, hover, *_container
+# border           #2a2a2a surface_container_highest (tracks, inactive tabs)
+# borderActive     #3a3a3a outline_variant
+# borderSelected   #4a4a4a secondary (focus ring / selected outline)
+# fg               #bebebe on_surface
+# fgMuted          #8a8a8d on_surface_variant
+# fgBright/accent  #eaeaea primary, tertiary, on_*_container, on_hover
+# critical         #D35F5F error
+# bgCritical       #631e1e error_container
+# shadow           #0a0a0a shadow
+# overlay (60% black)     scrim (#00000099, RGBA)
+
+# Automatic and Dark both resolve to the fixed dark palette; Quickshell has no
+# light variant.
+[colors]
+primary = "#eaeaea"
+on_primary = "#000000"
+primary_container = "#1e1e1e"
+on_primary_container = "#eaeaea"
+
+secondary = "#4a4a4a"
+on_secondary = "#eaeaea"
+secondary_container = "#1e1e1e"
+on_secondary_container = "#eaeaea"
+
+tertiary = "#eaeaea"
+on_tertiary = "#000000"
+tertiary_container = "#1e1e1e"
+on_tertiary_container = "#eaeaea"
+
+error = "#d35f5f"
+on_error = "#000000"
+error_container = "#631e1e"
+on_error_container = "#eaeaea"
+
+surface = "#000000"
+surface_container_low = "#000000"
+surface_container = "#000000"
+surface_container_high = "#1e1e1e"
+surface_container_highest = "#2a2a2a"
+on_surface = "#bebebe"
+on_surface_variant = "#8a8a8d"
+
+outline_variant = "#3a3a3a"
+hover = "#1e1e1e"
+on_hover = "#eaeaea"
+shadow = "#0a0a0a"
+scrim = "#00000099"
+
+[dark]
+primary = "#eaeaea"
+on_primary = "#000000"
+primary_container = "#1e1e1e"
+on_primary_container = "#eaeaea"
+
+secondary = "#4a4a4a"
+on_secondary = "#eaeaea"
+secondary_container = "#1e1e1e"
+on_secondary_container = "#eaeaea"
+
+tertiary = "#eaeaea"
+on_tertiary = "#000000"
+tertiary_container = "#1e1e1e"
+on_tertiary_container = "#eaeaea"
+
+error = "#d35f5f"
+on_error = "#000000"
+error_container = "#631e1e"
+on_error_container = "#eaeaea"
+
+surface = "#000000"
+surface_container_low = "#000000"
+surface_container = "#000000"
+surface_container_high = "#1e1e1e"
+surface_container_highest = "#2a2a2a"
+on_surface = "#bebebe"
+on_surface_variant = "#8a8a8d"
+
+outline_variant = "#3a3a3a"
+hover = "#1e1e1e"
+on_hover = "#eaeaea"
+shadow = "#0a0a0a"
+scrim = "#00000099"

@@ -1,0 +1,15 @@
+# Luciole base configuration — deployed as ~/.config/luciole via out-of-store
+# symlink (nixos/programs/luciole.nix). Colors live in colors.toml; GUI changes
+# stay in the writable settings.toml beside it and override this file.
+
+schema_version = 1
+
+[browser]
+# Quickshell's Theme.qml is a fixed dark palette; colors.toml supplies [colors]
+# and [dark] with that palette. Light falls back to Luciole's built-in light.
+color_scheme = "dark"
+# Window opacity matches Theme.qml's opaque surfaces; menus/dialogs stay opaque.
+background_opacity = 1.0
+# Scale Luciole's base radii (3/6/9/12) so cards and dialogs sit near
+# Theme.qml's roundingItem/roundingLauncher (7 px), like Hyprland's rounding=7.
+corner_radius_scale = 0.6
