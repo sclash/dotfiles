@@ -58,6 +58,12 @@
       inputs.elephant.follows = "elephant";
     };
 
+    # Ships the package and the Home Manager module. Do not add
+    # inputs.nixpkgs.follows: overriding an input invalidates the Cachix cache.
+    luciole = {
+      url = "github:noctalia-dev/luciole";
+    };
+
     ripwire-src = {
       url = "github:redhat-et/ripwire/v0.6.1";
       flake = false;

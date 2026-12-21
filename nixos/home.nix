@@ -42,6 +42,7 @@ in
     ./programs/starship.nix
     ./programs/atuin.nix
     ./programs/quickshell.nix
+    ./programs/luciole.nix
     ./programs/nvim-lsp.nix
     ./programs/devenv.nix
     ./programs/nushell.nix

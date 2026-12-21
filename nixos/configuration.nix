@@ -60,6 +60,8 @@
     nssmdns4 = true; # Allows resolving .local hostnames
     openFirewall = true; # Opens UDP port 5353 for mDNS discovery
   };
+  # GVfs daemons/backends for Luciole's Trash and network locations.
+  services.gvfs.enable = true;
   # networking.wireless is left unset: with the default wpa_supplicant backend
   # the NetworkManager module enables wpa_supplicant itself (dbusControlled).
   # networking.wireless.iwd.enable = true; # Enables wireless support via wpa_supplicant.
@@ -137,10 +139,17 @@
     })
   ];
 
-  nix.settings.experimental-features = [
-    "nix-command"
-    "flakes"
-  ];
+  nix.settings = {
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    # Prebuilt Luciole binaries; see docs.noctalia.dev/luciole/installation.
+    extra-substituters = [ "https://noctalia.cachix.org" ];
+    extra-trusted-public-keys = [
+      "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+    ];
+  };
 
   # Configure network proxy if necessary
   # networking.proxy.default = "http://user:password@proxy:port/";
@@ -192,15 +201,26 @@
 
   xdg.portal = {
     enable = true;
-    # Use xdg-desktop-portal-gtk to handle GSettings for GTK apps like Firefox.
-    # It must be in extraPortals for Hyprland to use it for settings.
-    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
-    # Explicit portal routing: file dialogs (FileChooser) via gtk portal so all
-    # apps (Chrome, Firefox, Qt apps) get the same dialog; hyprland keeps
-    # ScreenCast/Screenshot.
+    # Luciole provides the FileChooser portal backend; xdg-desktop-portal-gtk
+    # handles GSettings for GTK apps like Firefox and is the file-dialog
+    # fallback. Both must be in extraPortals to be usable.
+    extraPortals = [
+      inputs.luciole.packages.${pkgs.stdenv.hostPlatform.system}.default
+      pkgs.xdg-desktop-portal-gtk
+    ];
+
+    # Explicit portal routing: file dialogs (FileChooser) via Luciole with gtk
+    # fallback so all apps (Chrome, Firefox, Qt apps) get the same dialog;
+    # hyprland keeps ScreenCast/Screenshot. FileChooser must be under hyprland:
+    # that generates hyprland-portals.conf, which replaces portals.conf in a
+    # Hyprland session instead of merging with it.
     config = {
       common.default = [ "gtk" ];
       hyprland = {
+        "org.freedesktop.impl.portal.FileChooser" = [
+          "luciole"
+          "gtk"
+        ];
         "org.freedesktop.impl.portal.ScreenCast" = [ "hyprland" ];
         "org.freedesktop.impl.portal.Screenshot" = [ "hyprland" ];
       };
