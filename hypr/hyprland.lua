@@ -1,59 +1,59 @@
 # See https://wiki.hyprland.org/Configuring/Monitors/
 -- monitor=eDP-1,1920x1080@60.05, 0x0,1
-	--
-	--
+--
+--
 -- local hl = require("hyprland");
 
 hl.monitor({
-		output = "",
-		-- mode = "1920x1080@60.05",
-		mode = "preferred",
-		position = "auto",
-		scale = "1",
+	output = "",
+	-- mode = "1920x1080@60.05",
+	mode = "preferred",
+	position = "auto",
+	scale = "1",
 })
 
 
 -------------------
---- MY PROGRAMS 
+--- MY PROGRAMS
 -------------------
 
 -- See https://wiki.hyprland.org/Configuring/Keywords/
 
 -- Set programs that you use
-local terminal = "ghostty"
-local fileManager = "nautilus"
-local browser = "google-chrome-stable"
+local terminal      = "ghostty"
+local fileManager   = "luciole"
+local browser       = "google-chrome-stable"
 -- local waybar = "pkill waybar || waybar"
-local quickshell = "pkill quickshell || quickshell"
-local hyprpaper  = "pkill hyprpaper || hyprpaper"
-local menu = "walker"
-local lock = "hyprlock"
+local quickshell    = "pkill quickshell || quickshell"
+local hyprpaper     = "pkill hyprpaper || hyprpaper"
+local menu          = "walker"
+local lock          = "hyprlock"
 local notifications = "swaync-client -t -sw"
 
 -------------------
---- MY PROGRAMS 
+--- MY PROGRAMS
 -------------------
 
 -- Autostart necessary processes (like notifications daemons, status bars, etc.)
 -- Or execute your favorite apps at launch like this:
 
 
-hl.on("hyprland.start", function ()
-		hl.exec_cmd("hyprlock")
-		-- hl.exec_cmd("waybar")
-		-- hl.exec_cmd("quickshell")
-		hl.exec_cmd("hyprpaper")
-		hl.exec_cmd("elephant")
-		hl.exec_cmd("walker --gapplication-service")
-		-- polkit agent: Quickshell (quickshell/services/PolkitService.qml)
-		hl.exec_cmd("pkill wl-gammarelay-rs || wl-gammarelay-rs")
-		-- hl.exec_cmd("swaync")
-		-- hl.exec_cmd("swaync-client --daemon")
-		hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'") --# for GTK4 apps
-		hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'") --# for GTK3 apps
-		--# static block caret (quickshell launchers parity; see quickshell/gtk4/settings.ini)
-		hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-blink false")
-	end
+hl.on("hyprland.start", function()
+	hl.exec_cmd("hyprlock")
+	-- hl.exec_cmd("waybar")
+	-- hl.exec_cmd("quickshell")
+	hl.exec_cmd("hyprpaper")
+	hl.exec_cmd("elephant")
+	hl.exec_cmd("walker --gapplication-service")
+	-- polkit agent: Quickshell (quickshell/services/PolkitService.qml)
+	hl.exec_cmd("pkill wl-gammarelay-rs || wl-gammarelay-rs")
+	-- hl.exec_cmd("swaync")
+	-- hl.exec_cmd("swaync-client --daemon")
+	hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'") --# for GTK4 apps
+	hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'") --# for GTK3 apps
+	--# static block caret (quickshell launchers parity; see quickshell/gtk4/settings.ini)
+	hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-blink false")
+end
 )
 
 -- # exec-once = $terminal
@@ -69,14 +69,14 @@ hl.on("hyprland.start", function ()
 
 
 -----------------------------
--- ENVIRONMENT VARIABLES 
+-- ENVIRONMENT VARIABLES
 -----------------------------
 -- See https://wiki.hyprland.org/Configuring/Environment-variables/
 
-hl.env( "XCURSOR_SIZE","24" )
-hl.env( "HYPRCURSOR_SIZE","24" )
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", "24")
 -- # for Qt apps (file dialogs via xdg portal, qt6ct theming)
-hl.env( "QT_QPA_PLATFORMTHEME","xdgdesktopportal:qt6ct")
+hl.env("QT_QPA_PLATFORMTHEME", "xdgdesktopportal:qt6ct")
 -- # env = HYPRCURSOR_THEME,awd-dark
 -- #for libadwaita gtk4 apps you can use this command:
 -- exec = gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"   # for GTK4 apps
@@ -84,7 +84,7 @@ hl.env( "QT_QPA_PLATFORMTHEME","xdgdesktopportal:qt6ct")
 -- #for gtk3 apps you need to install adw-gtk3 theme (in arch linux sudo pacman -S adw-gtk-theme)
 -- exec = gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-dark"   # for GTK3 apps
 --
--- #for kde apps you need to install: sudo pacman -S qt5ct qt6ct kvantum kvantum breeze-icons   
+-- #for kde apps you need to install: sudo pacman -S qt5ct qt6ct kvantum kvantum breeze-icons
 -- #you will need to set dark theme for qt apps from kde more difficult thans with gnome :D:
 
 ----------------------------------------------------------------
@@ -116,64 +116,64 @@ hl.env( "QT_QPA_PLATFORMTHEME","xdgdesktopportal:qt6ct")
 -- # https://wiki.hyprland.org/Configuring/Variables/#general
 hl.config({
 
-		general  = {
-			gaps_in = 3,
-			gaps_out = 7,
+	general = {
+		gaps_in = 3,
+		gaps_out = 7,
 
-			border_size = 3,
+		border_size = 3,
 
-			-- # https://wiki.hyprland.org/Configuring/Variables/#variable-types for info about colors
-			-- col.inactive_border = rgba(595959AA),
-			-- col.active_border = rgba(0,0,0,0.0),
-			col = {
-				active_border = "rgba(0,0,0,0)",
-				inactive_border = "rgba(595959AA)"
-			},
+		-- # https://wiki.hyprland.org/Configuring/Variables/#variable-types for info about colors
+		-- col.inactive_border = rgba(595959AA),
+		-- col.active_border = rgba(0,0,0,0.0),
+		col = {
+			active_border = "rgba(0,0,0,0)",
+			inactive_border = "rgba(595959AA)"
+		},
 
-			-- # Set to true enable resizing windows by clicking and dragging on borders and gaps
-			resize_on_border = false,
+		-- # Set to true enable resizing windows by clicking and dragging on borders and gaps
+		resize_on_border = false,
 
-			-- # Please see https://wiki.hyprland.org/Configuring/Tearing/ before you turn this on
-			allow_tearing = false,
+		-- # Please see https://wiki.hyprland.org/Configuring/Tearing/ before you turn this on
+		allow_tearing = false,
 
-			layout = "dwindle",
+		layout = "dwindle",
 	},
 
 })
 
 hl.config({
-		group = {
+	group = {
+		col = {
+			border_active = "rgba(0,0,0,0)",
+			border_inactive = "rgba(595959AA)",
+			border_locked_inactive = "rgba(595959AA)",
+			border_locked_active = "rgba(0,0,0,0.0)",
+		},
+		groupbar = {
+			font_size = 16,
+			height = 24,
+			-- font_weight_active = "semibold",
+			font_weight_active = "normal",
 			col = {
-				border_active = "rgba(0,0,0,0)",
-				border_inactive = "rgba(595959AA)",
-				border_locked_inactive = "rgba(595959AA)",
-				border_locked_active = "rgba(0,0,0,0.0)",
+				active = "rgba(0,0,0,0)",
+				inactive = "rgba(595959AA)",
+				locked_inactive = "rgba(595959AA)",
+				locked_active = "rgba(0,0,0,0.0)",
 			},
-				groupbar = {
-					font_size = 16,
-					height = 24,
-					-- font_weight_active = "semibold",
-					font_weight_active = "normal",
-					col = {
-						active = "rgba(0,0,0,0)",
-						inactive = "rgba(595959AA)",
-						locked_inactive = "rgba(595959AA)",
-						locked_active = "rgba(0,0,0,0.0)",
-					},
 
-					text_color_inactive = "rgba(595959AA)",
-					text_color_locked_inactive = "rgba(595959AA)",
-					scrolling = false
-				},
-			},
-	})
+			text_color_inactive = "rgba(595959AA)",
+			text_color_locked_inactive = "rgba(595959AA)",
+			scrolling = false
+		},
+	},
+})
 
 -- # https://wiki.hyprland.org/Configuring/Variables/#decoration
-	--
-	--
-	--
+--
+--
+--
 hl.config({
-		decoration  = {
+	decoration = {
 		rounding = 7,
 		rounding_power = 4,
 
@@ -197,38 +197,38 @@ hl.config({
 		}
 	},
 
-		animations = {
-			enabled = true,
-		},
+	animations = {
+		enabled = true,
+	},
 })
 
 -- Default curves and animations, see https://wiki.hypr.land/Configuring/Advanced-and-Cool/Animations/
-hl.curve("easeOutQuint",   { type = "bezier", points = { {0.23, 1},    {0.32, 1}    } })
-hl.curve("easeInOutCubic", { type = "bezier", points = { {0.65, 0.05}, {0.36, 1}    } })
-hl.curve("linear",         { type = "bezier", points = { {0, 0},       {1, 1}       } })
-hl.curve("almostLinear",   { type = "bezier", points = { {0.5, 0.5},   {0.75, 1}    } })
-hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1}     } })
+hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } })
+hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 } } })
+hl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })
+hl.curve("almostLinear", { type = "bezier", points = { { 0.5, 0.5 }, { 0.75, 1 } } })
+hl.curve("quick", { type = "bezier", points = { { 0.15, 0 }, { 0.1, 1 } } })
 
 -- Default springs
-hl.curve("easy",           { type = "spring", mass = 1, stiffness = 71.2633, dampening = 15.8273644 })
+hl.curve("easy", { type = "spring", mass = 1, stiffness = 71.2633, dampening = 15.8273644 })
 
-hl.animation({ leaf = "global",        enabled = true,  speed = 10,   bezier = "default" })
-hl.animation({ leaf = "border",        enabled = true,  speed = 5.39, bezier = "easeOutQuint" })
-hl.animation({ leaf = "windows",       enabled = true,  speed = 4.79, spring = "easy" })
-hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 4.1,  spring = "easy",         style = "popin 87%" })
-hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 1.49, bezier = "linear",       style = "popin 87%" })
-hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 1.73, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeOut",       enabled = true,  speed = 1.46, bezier = "almostLinear" })
-hl.animation({ leaf = "fade",          enabled = true,  speed = 3.03, bezier = "quick" })
-hl.animation({ leaf = "layers",        enabled = true,  speed = 3.81, bezier = "easeOutQuint" })
-hl.animation({ leaf = "layersIn",      enabled = true,  speed = 4,    bezier = "easeOutQuint", style = "fade" })
-hl.animation({ leaf = "layersOut",     enabled = true,  speed = 1.5,  bezier = "linear",       style = "fade" })
-hl.animation({ leaf = "fadeLayersIn",  enabled = true,  speed = 1.79, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true,  speed = 1.39, bezier = "almostLinear" })
-hl.animation({ leaf = "workspaces",    enabled = true,  speed = 1.94, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 1.21, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 1.94, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "quick" })
+hl.animation({ leaf = "global", enabled = true, speed = 10, bezier = "default" })
+hl.animation({ leaf = "border", enabled = true, speed = 5.39, bezier = "easeOutQuint" })
+hl.animation({ leaf = "windows", enabled = true, speed = 4.79, spring = "easy" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 4.1, spring = "easy", style = "popin 87%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.49, bezier = "linear", style = "popin 87%" })
+hl.animation({ leaf = "fadeIn", enabled = true, speed = 1.73, bezier = "almostLinear" })
+hl.animation({ leaf = "fadeOut", enabled = true, speed = 1.46, bezier = "almostLinear" })
+hl.animation({ leaf = "fade", enabled = true, speed = 3.03, bezier = "quick" })
+hl.animation({ leaf = "layers", enabled = true, speed = 3.81, bezier = "easeOutQuint" })
+hl.animation({ leaf = "layersIn", enabled = true, speed = 4, bezier = "easeOutQuint", style = "fade" })
+hl.animation({ leaf = "layersOut", enabled = true, speed = 1.5, bezier = "linear", style = "fade" })
+hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.79, bezier = "almostLinear" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 1.94, bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "workspacesIn", enabled = true, speed = 1.21, bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "workspacesOut", enabled = true, speed = 1.94, bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "zoomFactor", enabled = true, speed = 7, bezier = "quick" })
 
 
 -- # https://wiki.hyprland.org/Configuring/Variables/#animations
@@ -273,35 +273,35 @@ hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "
 
 -- # See https://wiki.hyprland.org/Configuring/Dwindle-Layout/ for more
 hl.config({
-		dwindle = {
-			-- Master switch for pseudotiling. Enabling is bound to mainMod + P in the keybinds section below
-			-- pseudotile = true,
-			--# You probably want this
-			preserve_split = true ,
-		},
-	})
+	dwindle = {
+		-- Master switch for pseudotiling. Enabling is bound to mainMod + P in the keybinds section below
+		-- pseudotile = true,
+		--# You probably want this
+		preserve_split = true,
+	},
+})
 
 
 -- # See https://wiki.hyprland.org/Configuring/Master-Layout/ for more
 hl.config({
-		master =  {
-			new_status = "master",
-		},
-	})
+	master = {
+		new_status = "master",
+	},
+})
 
 -- # https://wiki.hyprland.org/Configuring/Variables/#misc
 hl.config({
-		misc  = {
-			-- # Set to 0 or 1 to disable the anime mascot wallpapers
-			force_default_wallpaper = 0,
-			-- # If true disables the random hyprland logo / anime girl background. :(
-			disable_hyprland_logo = true,
-			-- # If true disables the "Hyprland" splash text at the bottom of the screen
-			disable_splash_rendering = true,
-			background_color = 0x000000,
-			-- # background_color = 0xffffff # White
-		}
-	})
+	misc = {
+		-- # Set to 0 or 1 to disable the anime mascot wallpapers
+		force_default_wallpaper = 0,
+		-- # If true disables the random hyprland logo / anime girl background. :(
+		disable_hyprland_logo = true,
+		-- # If true disables the "Hyprland" splash text at the bottom of the screen
+		disable_splash_rendering = true,
+		background_color = 0x000000,
+		-- # background_color = 0xffffff # White
+	}
+})
 
 
 -- #############
@@ -310,22 +310,22 @@ hl.config({
 
 -- # https://wiki.hyprland.org/Configuring/Variables/#input
 hl.config({
-		input = {
-			kb_layout = "us, it",
-			kb_variant = "",
-			kb_model = "",
-			kb_options = "grp:alt_shift_toggle",
-			kb_rules = "",
+	input = {
+		kb_layout    = "us, it",
+		kb_variant   = "",
+		kb_model     = "",
+		kb_options   = "grp:alt_shift_toggle",
+		kb_rules     = "",
 
-			follow_mouse = 1,
-			-- # -1.0 - 1.0, 0 means no modification.
-			sensitivity = 0 ,
+		follow_mouse = 1,
+		-- # -1.0 - 1.0, 0 means no modification.
+		sensitivity  = 0,
 
-			touchpad  = {
-				natural_scroll = false,
-			},
+		touchpad     = {
+			natural_scroll = false,
 		},
-	})
+	},
+})
 
 -- # https://wiki.hyprland.org/Configuring/Variables/#gestures
 -- # gestures {
@@ -334,10 +334,10 @@ hl.config({
 
 -- # Example per-device config
 -- # See https://wiki.hyprland.org/Configuring/Keywords/#per-device-input-configs for more
-hl.device( {
+hl.device({
 	name = "epic-mouse-v1",
 	sensitivity = -0.5,
-} )
+})
 
 
 -- ###################
@@ -345,11 +345,11 @@ hl.device( {
 -- ###################
 
 -- # See https://wiki.hyprland.org/Configuring/Keywords/
-local mainMod = "SUPER"  -- Sets "Windows" key as main modifier
-local left = "h" -- Sets "Windows" key as main modifier
-local right = "l" -- Sets "Windows" key as main modifier
-local up = "k" ---[[ - Sets "Windows" key as main modifier
-local down = "j" -- Sets "Windows" key as main modifier ]]
+local mainMod = "SUPER" -- Sets "Windows" key as main modifier
+local left = "h"        -- Sets "Windows" key as main modifier
+local right = "l"       -- Sets "Windows" key as main modifier
+local up = "k"          ---[[ - Sets "Windows" key as main modifier
+local down = "j"        -- Sets "Windows" key as main modifier ]]
 
 -- # Example binds, see https://wiki.hyprland.org/Configuring/Binds/ for more
 -- bind = $mainMod, Q, exec, $terminal
@@ -368,9 +368,9 @@ hl.bind(mainMod .. " + X", hl.dsp.exec_cmd(lock))
 hl.bind(mainMod .. " + G", hl.dsp.exec_cmd(browser))
 -- power center (was perf drawer — moved to SHIFT+P)
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("quickshell ipc call perf toggle"))
-hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({action = "toggle"}))
-hl.bind(mainMod .. " + SHIFT + J", hl.dsp.layout("togglesplit"))    -- dwindle only
-hl.bind(mainMod .. " + SHIFT + N", hl.dsp.layout(notifications))    -- dwindle only
+hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ action = "toggle" }))
+hl.bind(mainMod .. " + SHIFT + J", hl.dsp.layout("togglesplit")) -- dwindle only
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.layout(notifications)) -- dwindle only
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(quickshell))
 hl.bind(mainMod .. " + Z", hl.dsp.exec_cmd(hyprpaper))
 
@@ -390,24 +390,24 @@ hl.bind(mainMod .. " + Z", hl.dsp.exec_cmd(hyprpaper))
 -- bind = $mainMod SHIFT, N, exec, $notifcations# dwindle
 
 -- # Move focus with mainMod + arrow keys
-hl.bind(mainMod .. " + " .. left, hl.dsp.focus({direction = "left"}))
+hl.bind(mainMod .. " + " .. left, hl.dsp.focus({ direction = "left" }))
 -- bind = $mainMod, left, movefocus, l
-hl.bind(mainMod .. " + " .. right, hl.dsp.focus({direction = "right"}))
+hl.bind(mainMod .. " + " .. right, hl.dsp.focus({ direction = "right" }))
 -- bind = $mainMod, right, movefocus, r
-hl.bind(mainMod .. " + " .. up, hl.dsp.focus({direction = "up"}))
+hl.bind(mainMod .. " + " .. up, hl.dsp.focus({ direction = "up" }))
 -- bind = $mainMod, up, movefocus, u
-hl.bind(mainMod .. " + " .. down, hl.dsp.focus({direction = "down"}))
+hl.bind(mainMod .. " + " .. down, hl.dsp.focus({ direction = "down" }))
 -- bind = $mainMod, down, movefocus, d
 
 
 -- # Swap windows
-hl.bind(mainMod .. " + ALT + " .. left, hl.dsp.window.swap({direction = "left"}))
+hl.bind(mainMod .. " + ALT + " .. left, hl.dsp.window.swap({ direction = "left" }))
 -- bind = $mainMod ALT, left, swapwindow, l
-hl.bind(mainMod .. " + ALT + " .. right, hl.dsp.window.swap({direction = "right"}))
+hl.bind(mainMod .. " + ALT + " .. right, hl.dsp.window.swap({ direction = "right" }))
 -- bind = $mainMod ALT, right, swapwindow, r
-hl.bind(mainMod .. " + ALT + " .. up, hl.dsp.window.swap({direction = "up"}))
+hl.bind(mainMod .. " + ALT + " .. up, hl.dsp.window.swap({ direction = "up" }))
 -- bind = $mainMod ALT, up, swapwindow, u
-hl.bind(mainMod .. " + ALT + " .. down, hl.dsp.window.swap({direction = "down"}))
+hl.bind(mainMod .. " + ALT + " .. down, hl.dsp.window.swap({ direction = "down" }))
 -- bind = $mainMod ALT, down, swapwindow, d
 -- bind = $mainMod ALT, $left, swapwindow, l
 -- bind = $mainMod ALT, $right, swapwindow, r
@@ -446,13 +446,13 @@ hl.bind(mainMod .. " + ALT + " .. down, hl.dsp.window.swap({direction = "down"})
 -- Switch workspaces with mainMod + [0-9]
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
 for i = 1, 10 do
-    local key = i % 10 -- 10 maps to key 0
-    hl.bind(mainMod .. " + " .. key,             hl.dsp.focus({ workspace = i}))
-    hl.bind(mainMod .. " + SHIFT + " .. key,     hl.dsp.window.move({ workspace = i }))
+	local key = i % 10 -- 10 maps to key 0
+	hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }))
+	hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
 end
 
 -- Example special workspace (scratchpad)
-hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("magic"))
+hl.bind(mainMod .. " + S", hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
 
@@ -463,10 +463,10 @@ hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:mag
 
 -- Scroll through existing workspaces with mainMod + scroll
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))
+hl.bind(mainMod .. " + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
-hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 
@@ -484,8 +484,8 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- # Expand/Shrink to the right
 -- binde = $mainMod SHIFT, L, resizeactive, 40 0
 
-hl.bind(mainMod .. " + SHIFT + " ..  left, hl.dsp.window.resize({ x = -40, y = 0, relative = true,  }))
-hl.bind(mainMod .. " + SHIFT + " ..  right, hl.dsp.window.resize({ x = 40, y = 0, relative = true,  }))
+hl.bind(mainMod .. " + SHIFT + " .. left, hl.dsp.window.resize({ x = -40, y = 0, relative = true, }))
+hl.bind(mainMod .. " + SHIFT + " .. right, hl.dsp.window.resize({ x = 40, y = 0, relative = true, }))
 
 -- # Laptop multimedia keys for volume and LCD brightness
 -- bindel = ,XF86AudioRaiseVolume, exec, wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+
@@ -502,18 +502,22 @@ hl.bind(mainMod .. " + SHIFT + " ..  right, hl.dsp.window.resize({ x = 40, y = 0
 -- bindl = , XF86AudioPrev, exec, playerctl previous
 
 -- Laptop multimedia keys for volume and LCD brightness
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true })
-hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, repeating = true })
-hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"),                  { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true })
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"),
+	{ locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),
+	{ locked = true, repeating = true })
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),
+	{ locked = true, repeating = true })
+hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),
+	{ locked = true, repeating = true })
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"), { locked = true, repeating = true })
 
 -- Requires playerctl
-hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true })
+hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), { locked = true })
 hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
+hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
 
 -- ##############################
 -- ### WINDOWS AND WORKSPACES ###
@@ -539,18 +543,18 @@ hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = tr
 --
 --
 -- ######___TABBED WINDOWS BEGIN___
--- ###Create Tabbed Windows and move into/out from one like in i3 
+-- ###Create Tabbed Windows and move into/out from one like in i3
 --
 -- #Creates a group
 -- bind = $mainMod, W , togglegroup
 
-hl.bind(mainMod .. " + SHIFT + W", hl.dsp.group.toggle())    -- dwindle only
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.group.toggle()) -- dwindle only
 
 -- #Moving focus on the next or previous window inside the group
 -- bind = $mainMod, bracketleft, changegroupactive, b
 -- bind = $mainMod, bracketright, changegroupactive, f
 -- Move to the next tab group window
-hl.bind(mainMod .. " + bracketleft",  hl.dsp.group.prev())
+hl.bind(mainMod .. " + bracketleft", hl.dsp.group.prev())
 hl.bind(mainMod .. " + bracketright", hl.dsp.group.next())
 --
 -- #Swaping the active window with the next or previous in a group
@@ -558,10 +562,10 @@ hl.bind(mainMod .. " + bracketright", hl.dsp.group.next())
 -- bind = $mainMod Shift, bracketright, movegroupwindow, f
 -- bind = $mainMod Shift, $left, movegroupwindow, b
 -- bind = $mainMod Shift, $right, movegroupwindow, f
-hl.bind(mainMod .. " + SHIFT + bracketleft",  hl.dsp.group.move_window({ window_or_group, direction = "left"}))
-hl.bind(mainMod .. " + SHIFT + bracketright", hl.dsp.group.move_window({ window_or_group, direction = "right"}))
-hl.bind(mainMod .. " + SHIFT + " .. left,  hl.dsp.group.move_window({ window_or_group, direction = "left"}))
-hl.bind(mainMod .. " + SHIFT + " .. right,  hl.dsp.group.move_window({ window_or_group, direction = "right"}))
+hl.bind(mainMod .. " + SHIFT + bracketleft", hl.dsp.group.move_window({ window_or_group, direction = "left" }))
+hl.bind(mainMod .. " + SHIFT + bracketright", hl.dsp.group.move_window({ window_or_group, direction = "right" }))
+hl.bind(mainMod .. " + SHIFT + " .. left, hl.dsp.group.move_window({ window_or_group, direction = "left" }))
+hl.bind(mainMod .. " + SHIFT + " .. right, hl.dsp.group.move_window({ window_or_group, direction = "right" }))
 
 --
 -- #Moving non-tabbed window inside tabbed group by direction
@@ -570,10 +574,10 @@ hl.bind(mainMod .. " + SHIFT + " .. right,  hl.dsp.group.move_window({ window_or
 -- bind = $mainMod Shift Control, up, moveintogroup, u
 -- bind = $mainMod Shift Control, down, moveintogroup, d
 -- -- Move current window into an existing tab group or create a new one
-hl.bind(mainMod .. " + SHIFT + CTRL + bracketleft",  hl.dsp.window.move({ into_or_create_group = "left" }))
-hl.bind(mainMod .. " + SHIFT + CTRL + bracketright",  hl.dsp.window.move({ into_or_create_group = "right" }))
-hl.bind(mainMod .. " + SHIFT + CTRL + " .. left,  hl.dsp.window.move({ into_or_create_group = "left" }))
-hl.bind(mainMod .. " + SHIFT + CTRL + " .. right,  hl.dsp.window.move({ into_or_create_group = "right" }))
+hl.bind(mainMod .. " + SHIFT + CTRL + bracketleft", hl.dsp.window.move({ into_or_create_group = "left" }))
+hl.bind(mainMod .. " + SHIFT + CTRL + bracketright", hl.dsp.window.move({ into_or_create_group = "right" }))
+hl.bind(mainMod .. " + SHIFT + CTRL + " .. left, hl.dsp.window.move({ into_or_create_group = "left" }))
+hl.bind(mainMod .. " + SHIFT + CTRL + " .. right, hl.dsp.window.move({ into_or_create_group = "right" }))
 --
 -- #Moving non-tabbed window inside tabbed group by direction
 -- bind = $mainMod Shift, $left, moveintogroup, l
@@ -585,17 +589,17 @@ hl.bind(mainMod .. " + SHIFT + CTRL + " .. right,  hl.dsp.window.move({ into_or_
 -- bind = $mainMod Shift Alt, left, moveoutofgroup, l
 -- bind = $mainMod Shift Alt, right, moveoutofgroup, r
 -- bind = $mainMod Shift Alt, up, moveoutofgroup, u
--- bind = $mainMod Shift Alt, down, moveoutofgroup, d 
+-- bind = $mainMod Shift Alt, down, moveoutofgroup, d
 --
 -- bind = $mainMod Shift Alt, $left, moveoutofgroup, l
 -- bind = $mainMod Shift Alt, $right, moveoutofgroup, r
 -- bind = $mainMod Shift Alt, $up, moveoutofgroup, u
--- bind = $mainMod Shift Alt, $down, moveoutofgroup, d 
+-- bind = $mainMod Shift Alt, $down, moveoutofgroup, d
 ---- Move current window out of the tab group
-hl.bind(mainMod .. " + SHIFT + ALT + " .. left,  hl.dsp.window.move({ out_of_group = "left" }))
-hl.bind(mainMod .. " + SHIFT + ALT + " .. right,  hl.dsp.window.move({ out_of_group = "right" }))
-hl.bind(mainMod .. " + SHIFT + ALT + " .. up,  hl.dsp.window.move({ out_of_group = "up" }))
-hl.bind(mainMod .. " + SHIFT + ALT + " .. down,  hl.dsp.window.move({ out_of_group = "down" }))
+hl.bind(mainMod .. " + SHIFT + ALT + " .. left, hl.dsp.window.move({ out_of_group = "left" }))
+hl.bind(mainMod .. " + SHIFT + ALT + " .. right, hl.dsp.window.move({ out_of_group = "right" }))
+hl.bind(mainMod .. " + SHIFT + ALT + " .. up, hl.dsp.window.move({ out_of_group = "up" }))
+hl.bind(mainMod .. " + SHIFT + ALT + " .. down, hl.dsp.window.move({ out_of_group = "down" }))
 
 -- 	######___TABBED WINDOWS END___
 -- ######___GROUP PARAMETERS SECTION BEGIN___
@@ -603,7 +607,7 @@ hl.bind(mainMod .. " + SHIFT + ALT + " .. down,  hl.dsp.window.move({ out_of_gro
 --
 --
 --
--- 	######___GROUP PARAMETERS SECTION END___        
+-- 	######___GROUP PARAMETERS SECTION END___
 --
 -- #####___SIZE CHANGING BEGIN___
 -- ###Changing the size of the active window
@@ -628,28 +632,26 @@ hl.bind(mainMod .. " + SHIFT + ALT + " .. down,  hl.dsp.window.move({ out_of_gro
 --     binde = SHIFT, $left,  resizeactive, -10 0
 --     binde = SHIFT, $down,  resizeactive,  0 10
 --     binde = SHIFT, $up,    resizeactive,  0 -10
---     bind = , escape,submap,reset 
---     bind = , return,submap,reset 
+--     bind = , escape,submap,reset
+--     bind = , return,submap,reset
 -- submap=reset
-hl.bind(mainMod.. " + SHIFT + R", hl.dsp.submap("resize"))
+hl.bind(mainMod .. " + SHIFT + R", hl.dsp.submap("resize"))
 
 -- Start a submap called "resize".
 hl.define_submap("resize", function()
+	-- Set repeating binds for resizing the active window.
+	hl.bind(right, hl.dsp.window.resize({ x = 100, y = 0, relative = true }), { repeating = true })
+	hl.bind(left, hl.dsp.window.resize({ x = -100, y = 0, relative = true }), { repeating = true })
+	hl.bind(up, hl.dsp.window.resize({ x = 0, y = 100, relative = true }), { repeating = true })
+	hl.bind(down, hl.dsp.window.resize({ x = 0, y = -100, relative = true }), { repeating = true })
+	hl.bind("right", hl.dsp.window.resize({ x = 10, y = 0, relative = true }), { repeating = true })
+	hl.bind("left", hl.dsp.window.resize({ x = -10, y = 0, relative = true }), { repeating = true })
+	hl.bind("up", hl.dsp.window.resize({ x = 0, y = 10, relative = true }), { repeating = true })
+	hl.bind("down", hl.dsp.window.resize({ x = 0, y = -10, relative = true }), { repeating = true })
 
-    -- Set repeating binds for resizing the active window.
-    hl.bind(right, hl.dsp.window.resize({ x = 100, y = 0, relative = true}), { repeating = true })
-    hl.bind(left, hl.dsp.window.resize({ x = -100, y = 0, relative = true}), { repeating = true })
-    hl.bind(up, hl.dsp.window.resize({ x = 0, y = 100, relative = true}), { repeating = true })
-    hl.bind(down, hl.dsp.window.resize({ x = 0, y = -100, relative = true}), { repeating = true })
-    hl.bind("right", hl.dsp.window.resize({ x = 10, y = 0, relative = true}), { repeating = true })
-    hl.bind("left", hl.dsp.window.resize({ x = -10, y = 0, relative = true}), { repeating = true })
-    hl.bind("up", hl.dsp.window.resize({ x = 0, y = 10, relative = true}), { repeating = true })
-    hl.bind("down", hl.dsp.window.resize({ x = 0, y = -10, relative = true}), { repeating = true })
-
-    -- Use `reset` to go back to the global submap
-    hl.bind("escape", hl.dsp.submap("reset"))
-    hl.bind("return", hl.dsp.submap("reset"))
-
+	-- Use `reset` to go back to the global submap
+	hl.bind("escape", hl.dsp.submap("reset"))
+	hl.bind("return", hl.dsp.submap("reset"))
 end)
 --
 -- ######___SIZE CHANGING END___
