@@ -50,6 +50,7 @@ in
     ./programs/obs.nix
 
     # Coding agents
+    ./programs/browse.nix
     ./programs/opencode/opencode.nix
     ./programs/fx-sh.nix
     ./programs/deepseek-harness.nix

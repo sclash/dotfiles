@@ -23,6 +23,14 @@ in
   programs.mcp = {
     enable = true;
     servers = {
+      # browse CLI from ../browse.nix. The local relay it starts talks to the
+      # Chrome Web Store extension, which is installed and paired by hand
+      # (`browse pair`). Enabled for every shared agent on purpose.
+      browse = {
+        command = "browse";
+        args = [ "mcp" ];
+        disabled = false;
+      };
       markitdown = {
         command = "nix";
         args = [
