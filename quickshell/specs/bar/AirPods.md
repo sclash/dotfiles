@@ -22,7 +22,7 @@ Battery badge for the connected AirPods in the bar's right group: **after the Au
 | **Battery** | reachable, AirPods connected, a level known | `Icons.airpods` + `{lowest}%` | `Theme.fg` |
 | **Charging** | any pod, the case or the headset charging | same | `Theme.accent` |
 | **Low battery** | `lowest ≤ 20` | same | `Theme.warning` |
-| **Daemon down** | `!daemonReachable` (status file gone, or a start that failed) | nothing | — |
+| **Daemon down** | `!daemonReachable` (unit inactive, status file gone, or a start that failed) | nothing | — |
 | **Disconnected** | `daemonReachable && !hasAirPods` | nothing | — |
 | **No reading** | connected but no pod, case or headset level known (`!hasBattery`) | nothing | — |
 
@@ -61,7 +61,7 @@ property int earDetectionBehavior        // Parse.EAR_*
 property bool daemonReachable
 ```
 
-* `daemonReachable` turns true as soon as the daemon writes its status file, even when the line cannot be parsed: presence proves the daemon runs, and removal means it stopped. A parse error belongs to `lastError`, not to the badge.
+* `daemonReachable` requires the `librepods.service` unit to be active and a status line accepted; a parse error still counts (the daemon is running and writing) and belongs to `lastError`, not to the badge. A leftover `status.json` from an inactive unit is discarded and never proves the daemon runs; the service re-checks the unit on the Bluetooth poll so a crash cannot leave stale levels visible.
 * The service keeps the last readings after the daemon stops, so the badge gates on `daemonReachable` as well as on the levels and never shows a stale percentage.
 * `hasBattery` follows the device shape: any of the three earbud/case readings, or the single headset reading.
 * Updates arrive through the service's status-file watch; there is no polling, no refresh timer and no `librepods-ctl` call from the bar.
@@ -76,3 +76,4 @@ property bool daemonReachable
 * [ ] The tooltip shows name/model, per-slot levels (one `H` line for a headset, `--` for an unknown slot) and the mode plus CA/One-Bud/Ear state, capped at three lines.
 * [ ] Click toggles `AirPods-Center`; hover uses `Theme.bgHover`; the badge contains no `Process`, `Timer` or service write, and no hard-coded glyph or colour.
 * [ ] Offscreen smoke (`bash quickshell/tests/smoke-airpods.sh`): the badge loads, is visible with the fixture's battery, reports the fixture's lowest known level and prints it as a percentage.
+* [ ] Leftover status from an inactive unit is discarded and the badge stays hidden; the lifecycle smoke starts with exactly that fixture (`bash quickshell/tests/smoke-airpods-lifecycle.sh`).

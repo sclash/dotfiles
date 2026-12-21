@@ -5,18 +5,22 @@ import "services"
 
 // Offscreen lifecycle smoke for AirPodsService, run by
 // tests/smoke-airpods-lifecycle.sh. A stub systemctl in $tmp/bin logs every
-// start/stop and writes a fixture status.json on the first start; a stub
-// bluetoothctl reports no devices, so only the panel can want the daemon.
-// No real service, no real systemctl and no real AirPods.
+// start/stop, tracks the unit state and writes a fixture status.json on the
+// first start; a stub bluetoothctl reports no devices, so only the panel can
+// want the daemon. No real service, no real systemctl and no real AirPods.
 //
-// Each phase waits for `ready()` before it runs once. The phases walk the
-// service through open, close, a failed start, a panel retry and the start
-// timeout, so the stub's start/stop log can also be checked in order.
+// The run starts with a leftover status.json from a crashed daemon and an
+// inactive unit: the badge must stay hidden and the file must be discarded.
+// The phases then walk the service through open, close, a failed start, a
+// panel retry, the start timeout and a status written while the unit is down.
 ShellRoot {
     id: shell
     property int failures: 0
     property int phase: 0
     property int tries: 0
+    property int stable: 0
+    property bool writeDone: false
+    property var badge: null
 
     function check(name, cond, detail) {
         console.log((cond ? "SMOKE OK   " : "SMOKE FAIL ") + name + (cond || !detail ? "" : " — " + detail))
@@ -34,6 +38,25 @@ ShellRoot {
     }
 
     property var phases: [
+        {
+            name: "initial unit check rejects the stale status",
+            ready: function () {
+                return AirPodsService.unitKnown && !AirPodsService.unitCheckProc.running
+            },
+            run: function () {
+                shell.check("lifecycle: stale file is not reachable", !AirPodsService.daemonReachable)
+                shell.check("lifecycle: stale file is not connected", !AirPodsService.connected)
+                shell.check("lifecycle: stale file does not mark the daemon active", !AirPodsService.daemonActive)
+                const c = Qt.createComponent("components/bar/AirPodsIcon.qml")
+                const badge = c.status === Component.Ready
+                    ? c.createObject(win.contentItem)
+                    : null
+                shell.badge = badge
+                shell.check("lifecycle: stale file hides the bar badge",
+                            badge !== null && !badge.visible,
+                            badge !== null ? "visible=" + badge.visible : c.errorString())
+            }
+        },
         {
             name: "open the panel",
             ready: function () { return !AirPodsService.panelOpen },
@@ -60,6 +83,31 @@ ShellRoot {
             ready: function () { return true },
             run: function () {
                 shell.check("lifecycle: a second open does not start again", AirPodsService.daemonActive)
+            }
+        },
+        {
+            name: "the Bluetooth poll verifies the active unit",
+            ready: function () {
+                return AirPodsService.panelOpen && AirPodsService.daemonActive
+                    && !AirPodsService.daemonStarting && !AirPodsService.lifecycleBusy
+                    && !AirPodsService.unitCheckProc.running
+            },
+            run: function () {
+                shell.check("lifecycle: the active unit is reachable before the poll",
+                            AirPodsService.daemonReachable)
+                BluetoothService.dataUpdated()
+            }
+        },
+        {
+            name: "the active unit check keeps the daemon",
+            ready: function () {
+                return AirPodsService.unitKnown && !AirPodsService.unitCheckProc.running
+            },
+            run: function () {
+                shell.check("lifecycle: the poll's unit check keeps the daemon active",
+                            AirPodsService.daemonActive && AirPodsService.daemonReachable,
+                            "active=" + AirPodsService.daemonActive
+                                + " reachable=" + AirPodsService.daemonReachable)
             }
         },
         {
@@ -139,29 +187,55 @@ ShellRoot {
             run: function () {}
         },
         {
-            name: "write a late status",
-            ready: function () { return !AirPodsService.lifecycleBusy },
-            run: function () { shell.writeStatus('{"schema_version":1,"connected":false}') }
-        },
-        {
-            name: "the late status is adopted",
-            ready: function () { return AirPodsService.daemonActive },
+            name: "write a status while the unit is stopped",
+            ready: function () {
+                return !AirPodsService.lifecycleBusy && !AirPodsService.daemonActive
+                    && !AirPodsService.unitCheckProc.running
+            },
             run: function () {
-                shell.check("lifecycle: a late status clears startFailed", !AirPodsService.startFailed)
-                shell.check("lifecycle: a late status clears the timeout error",
-                            AirPodsService.lifecycleError === "", AirPodsService.lifecycleError)
+                shell.writeDone = false
+                shell.stable = 0
+                shell.writeStatus('{"schema_version":1,"connected":true,"device_name":"Dead AirPods","left":{"available":true,"charging":false,"level":77},"right":{"available":true,"charging":false,"level":78},"case":{"available":false,"charging":false,"level":0},"headset":{"available":false,"charging":false,"level":0}}')
             }
         },
         {
-            name: "close after the late status",
-            ready: function () { return AirPodsService.panelOpen && AirPodsService.daemonActive },
+            name: "a status from a dead unit is rejected",
+            ready: function () {
+                if (!shell.writeDone || AirPodsService.unitCheckProc.running) {
+                    shell.stable = 0
+                    return false
+                }
+                shell.stable++
+                return shell.stable >= 5
+            },
+            run: function () {
+                shell.stable = 0
+                shell.check("lifecycle: a dead unit's status is not reachable",
+                            !AirPodsService.daemonReachable)
+                shell.check("lifecycle: a dead unit's status is not connected",
+                            !AirPodsService.connected)
+                shell.check("lifecycle: a dead unit stays inactive",
+                            !AirPodsService.daemonActive)
+                shell.check("lifecycle: the failed start still blocks the stale status",
+                            AirPodsService.startFailed
+                                && AirPodsService.lifecycleError.indexOf("did not start") !== -1,
+                            "startFailed=" + AirPodsService.startFailed
+                                + " error=" + AirPodsService.lifecycleError)
+                shell.check("lifecycle: the badge stays hidden",
+                            shell.badge !== null && !shell.badge.visible)
+            }
+        },
+        {
+            name: "close the panel after the rejected status",
+            ready: function () { return AirPodsService.panelOpen && !AirPodsService.lifecycleBusy },
             run: function () { AirPodsService.notePanelClosed() }
         },
         {
-            name: "the late daemon stops too",
-            ready: function () { return !AirPodsService.daemonActive },
+            name: "nothing is left running",
+            ready: function () { return !AirPodsService.panelOpen },
             run: function () {
-                shell.check("lifecycle: close stops the late daemon", !AirPodsService.daemonActive)
+                shell.check("lifecycle: the panel is closed", !AirPodsService.panelOpen)
+                shell.check("lifecycle: the unit stays down", !AirPodsService.daemonActive)
             }
         }
     ]
@@ -203,12 +277,22 @@ ShellRoot {
         onTriggered: shell.tick()
     }
 
-    // Test-only writer: the service reads one status path, so the late-status
-    // phase replaces the fixture on disk.
+    // Test-only writer: the service reads one status path, so the phases
+    // replace the fixture on disk.
     Process {
         id: writeProc
         command: []
-        onExited: AirPodsService.refresh()
+        onExited: {
+            shell.writeDone = true
+            AirPodsService.refresh()
+        }
+    }
+
+    FloatingWindow {
+        id: win
+        visible: true
+        implicitWidth: 200
+        implicitHeight: 40
     }
 
     Component.onCompleted: AirPodsService.refresh()

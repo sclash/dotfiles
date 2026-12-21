@@ -112,16 +112,16 @@ The daemon's default state and config paths match the unit: `QStandardPaths::Gen
 
 `AirPodsService` owns a small state machine:
 
-- `wantDaemon` is true when either a connected `BluetoothService` device has `isAirPods`, or `AirPodsCenter.isOpen` is true, or the current status file says `connected: true` (adopt a daemon that survived a shell restart).
-- `daemonActive` is true when `status.json` exists, even if the line cannot be parsed: an unreadable line still proves the daemon is running and writing. It is false when the daemon removes the file on exit.
+- `wantDaemon` is true when either a connected `BluetoothService` device has `isAirPods`, or `AirPodsCenter.isOpen` is true, or the live status file says `connected: true` while its unit is active (adopt a daemon that survived a shell restart).
+- `daemonActive` is true when `systemctl --user is-active librepods.service` reports `active`, not when `status.json` merely exists. A leftover file from a stopped, crashed or killed daemon is discarded and never trusted; an unreadable line still proves a live, active daemon is writing. `systemctl --user is-active` is checked at shell start, before any lifecycle start/stop and on the existing Bluetooth poll while the daemon is believed up.
 - On every `BluetoothService.dataUpdated`, on panel open/close and on shell start, `reconcile()` compares the two:
-  - `wantDaemon && !daemonActive` → `systemctl --user start librepods.service`.
-  - `!wantDaemon && daemonActive` → `systemctl --user stop librepods.service`.
+  - `wantDaemon && !daemonActive` → `systemctl --user start librepods.service` (after removing any leftover status file).
+  - `!wantDaemon && daemonActive` → `systemctl --user stop librepods.service` (and removing the file if the daemon did not).
 - Only one lifecycle `Process` runs at a time; a second reconcile is queued, not dropped.
 - A start failure sets `lastError` and does not retry on every 5-second Bluetooth poll. The next connect or panel open retries.
 - When the panel opens before `BluetoothService` has caught up (or the AirPods were renamed), the open itself starts the daemon; the panel shows "Not connected" until the daemon identifies the device.
 - Starting the daemon shows "Connecting…" for up to 8 s. If the status file never appears, the panel shows the `systemctl` error and the journal hint `journalctl --user -u librepods`.
-- A shell restart adopts a running daemon; it does not start a second one. The daemon's socket and single-instance behavior are its own, but the status file is the source of truth for the UI.
+- A shell restart adopts a running daemon after confirming the unit is active; it does not start a second one. The daemon's socket and single-instance behavior are its own, but the status file is the source of truth for the UI only while the unit is active.
 
 ### 8.1 `BluetoothService`'s `isAirPods`
 
@@ -140,7 +140,7 @@ Adapted from the Omarchy plugin's MIT `Model.js`, with attribution. Pure, `.prag
 
 ## 10. Service `AirPodsService.qml`
 
-A singleton in `services/qmldir`, one `Process` for `librepods-ctl`, one for `systemctl`, one `FileView` for the status file.
+A singleton in `services/qmldir`, one `FileView` for the status file, one `Process` for `librepods-ctl`, one for `systemctl start/stop`, and one for the `systemctl is-active` liveness check.
 
 - `statePath` from `Quickshell.env("XDG_STATE_HOME")` or `$HOME/.local/state`, plus `/librepods/status.json`. No hard-coded home path.
 - `FileView { watchChanges: true; onFileChanged: reload(); onLoaded: applyLine(text()); onLoadFailed: stateGone() }`.

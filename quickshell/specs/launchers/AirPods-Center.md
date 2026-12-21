@@ -95,7 +95,7 @@ function notePanelClosed(): void                      // panelOpen = false; may 
 * One verb runs at a time. The new value is shown optimistically for 4 s or until the daemon's status line agrees; a verb arriving mid-flight replaces the queued one, so key repeat cannot build a burst.
 * `actionStatus` holds the last successful verb for 2.2 s, and `busy` is true while a verb runs — the `Refresh` row prints `Working…` from `busy`.
 * `lastError` carries a verb's stderr or the parser's line, collapsed to one line. A parse error is dropped when the daemon next reports a good line; a `ctl` error survives a good status line and is cleared by the next successful verb. `refresh()` only reloads the file — the `status` verb is for live diagnostics, not for `r`.
-* `notePanelOpen()` / `notePanelClosed()` are the only lifecycle calls the panel makes. The daemon runs while the panel is open or the AirPods are connected, and stops when neither holds.
+* `notePanelOpen()` / `notePanelClosed()` are the only lifecycle calls the panel makes. The daemon runs while the panel is open or the AirPods are connected, and stops when neither holds. Status loaded while the unit is inactive is stale and is discarded; the panel never renders it as connected.
 * Read-only fields the panel binds: `daemonReachable`, `daemonStarting`, `lifecycleError`, `connected`, `deviceName`, `modelName`, `modelNumber`, `isHeadset`, the `supports*` flags, `noiseMode`, `adaptiveNoiseLevel`, `conversationalAwareness`, `oneBudANC`, `earDetectionBehavior`, `lidState`, `leftPod`, `rightPod`, `caseBattery`, `headsetBattery`, `lastError`, `busy`.
 
 ## 8. Degraded States
@@ -115,6 +115,7 @@ Each renders as one line under the header, with a hint where one helps:
 
 * Battery rows fall back to `--`; the listening section disappears; `Ear detection` disappears; `Refresh` stays unless the filter query excludes it, so the user can retry.
 * A readable status that says `connected: false` is a real disconnect (`Not connected`); a starting, stopped or unreadable daemon gets its own line instead, so the title stays `AirPods`.
+* A leftover `status.json` from an inactive unit is discarded before any read, so a stopped daemon never shows stale `Connected` state or battery levels; the degraded line is `librepods is not running`.
 * The panel never invents a level or a mode: a failed or too-new parse leaves the parser's defaults in place rather than the last good values.
 
 ## 9. Acceptance

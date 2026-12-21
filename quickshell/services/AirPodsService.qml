@@ -10,11 +10,15 @@ import "airPodsLifecycle.js" as Lifecycle
 // AirPodsService — reads the one-line status file librepods publishes
 // ($XDG_STATE_HOME/librepods/status.json), sends librepods-ctl verbs and
 // starts/stops the user service only while the AirPods are connected or the
-// panel is open. Launchers and the bar badge are pure readers over this
-// singleton; no view owns a process or a timer.
+// panel is open. The systemd unit is the liveness source of truth: a leftover
+// status file from a stopped or abruptly killed daemon is discarded. Launchers
+// and the bar badge are pure readers over this singleton; no view owns a
+// process or a timer.
 //
-// The daemon removes the file when it stops, so an absent file is a stopped
-// daemon. A line that cannot be parsed still proves it is running.
+// The daemon normally removes the file when it stops, but a crash, SIGKILL or
+// session teardown can leave it behind. A line that cannot be parsed still
+// proves a live daemon is writing, but only while the unit is active. A line
+// read while the unit is inactive is stale state, never a connection.
 QtObject {
     id: root
 
@@ -22,7 +26,11 @@ QtObject {
     property bool daemonReachable: false
     property bool daemonStarting: false
     property bool daemonActive: false
+    // Whether the last systemctl is-active check has answered. Reconcile waits
+    // for it so a stale file can never be mistaken for a running daemon.
+    property bool unitKnown: false
     property string lifecycleError: ""
+    readonly property bool lifecycleEnabled: Quickshell.env("AIRPODS_NO_LIFECYCLE") !== "1"
 
     // ---------- status ----------
     property bool connected: false
@@ -87,6 +95,10 @@ QtObject {
     // A start that exited 0 but never wrote the status file may have left the
     // unit running (or restarting); stop it before any later start.
     property bool _stopAfterTimeout: false
+    // A status line loaded before the unit check answers is held until the
+    // check confirms the daemon is active.
+    property string _pendingRaw: ""
+    property bool _hasPendingRaw: false
 
     // ---------- ctl state ----------
     // Held over incoming reads until the daemon agrees, so a write already in
@@ -108,9 +120,12 @@ QtObject {
     // A line we cannot parse still proves the daemon is running and writing,
     // so daemonActive is set either way.
     function applyLine(raw) {
+        root._pendingRaw = ""
+        root._hasPendingRaw = false
         const status = Parse.parseStatus(raw)
         root.daemonReachable = true
         root.daemonActive = true
+        root.unitKnown = true
         root.daemonStarting = false
         // A late status proves the start succeeded, so a start that timed out
         // earlier must not keep blocking the next restart.
@@ -129,21 +144,49 @@ QtObject {
         root.reconcile()
     }
 
-    // The daemon removes the file when it stops. A missing file while a start
-    // is still pending is expected, not evidence that the daemon died: leave
-    // daemonStarting and the start watch alone or every refresh starts again.
-    function stateGone() {
-        const wasActive = root.daemonActive
+    // The status file is missing. In production the unit check decides whether
+    // the daemon is still running; the file alone never changes liveness. In
+    // the lifecycle-disabled test mode file presence keeps its old meaning.
+    function statusMissing() {
+        const wasReachable = root.daemonReachable
         root.daemonReachable = false
-        root.daemonActive = false
-        if (wasActive) {
-            root.daemonStarting = false
-            root.startWatch.stop()
-        }
+        root._pendingRaw = ""
+        root._hasPendingRaw = false
         root.connected = false
         root.lastError = ""
         root._parseError = ""
+        if (!root.lifecycleEnabled) {
+            const wasActive = root.daemonActive
+            root.daemonActive = false
+            if (wasActive) {
+                root.daemonStarting = false
+                root.startWatch.stop()
+            }
+            root.reconcile()
+            return
+        }
+        // A running daemon removing its file is a stop in progress; verify the
+        // unit instead of guessing. Atomic file replacement can also surface a
+        // transient miss, which the active branch reloads.
+        if (wasReachable && root.daemonActive && !root.daemonStarting
+                && !root.lifecycleBusy && !root.unitCheckProc.running) {
+            root.verifyDaemon()
+            return
+        }
         root.reconcile()
+    }
+
+    // Trust a loaded line only when the unit is known active. A leftover file
+    // from an inactive unit is held pending and discarded by unitChecked().
+    function statusLoaded(raw) {
+        if (!root.lifecycleEnabled) { root.applyLine(raw); return }
+        if (root.daemonActive) { root.applyLine(raw); return }
+        // During a start or stop the unit state is in flux; anything read then
+        // is re-read when lifecycleExited() lands.
+        if (root.lifecycleBusy || root.daemonStarting) return
+        root._pendingRaw = raw
+        root._hasPendingRaw = true
+        root.verifyDaemon()
     }
 
     function applyStatus(status) {
@@ -293,18 +336,25 @@ QtObject {
         root.reconcile()
     }
 
+    // A failed start must not retry until the user opens the panel or a real
+    // reconnect; until then reconcile also waits for the first unit check.
     function reconcile() {
-        if (Quickshell.env("AIRPODS_NO_LIFECYCLE") === "1") return
+        if (!root.lifecycleEnabled) return
         if (root.daemonStarting) return
         if (root.lifecycleBusy) {
             root._lifecycleQueued = true
             return
         }
+        if (root.unitCheckProc.running) return
         // A start that never wrote the status file may have left the unit
         // running; stop it before deciding anything else.
         if (root._stopAfterTimeout) {
             root._stopAfterTimeout = false
             root._runLifecycle("stop")
+            return
+        }
+        if (!root.unitKnown) {
+            root.verifyDaemon()
             return
         }
         const action = Lifecycle.nextAction(root.wantDaemon, root.daemonActive)
@@ -314,25 +364,104 @@ QtObject {
         root._runLifecycle(action)
     }
 
+    // ---------- unit liveness ----------
+    // A leftover status.json from a stopped or killed daemon is not proof the
+    // daemon runs. systemctl is the source of truth; the file is trusted only
+    // while the unit is active (or lifecycle is disabled for the smoke tests).
+    function verifyDaemon() {
+        if (!root.lifecycleEnabled) return
+        if (root.lifecycleBusy || root.daemonStarting) return
+        if (root.unitCheckProc.running) return
+        root.unitCheckProc.running = true
+    }
+
+    function unitChecked(exitCode) {
+        const state = String(root.unitCheckProc.stdout.text || "")
+        const active = Lifecycle.unitIsActive(state, exitCode)
+        root.unitKnown = true
+        if (active) {
+            root.daemonActive = true
+            if (root._hasPendingRaw) {
+                const raw = root._pendingRaw
+                root._pendingRaw = ""
+                root._hasPendingRaw = false
+                root.applyLine(raw)
+                return
+            }
+            if (!root.daemonReachable) {
+                // The reload's loaded/loadFailed handlers call reconcile.
+                root.refresh()
+                return
+            }
+            root.reconcile()
+            return
+        }
+        root.daemonActive = false
+        root._pendingRaw = ""
+        root._hasPendingRaw = false
+        // The unit check removes the status file for a non-active unit, so any
+        // readings loaded before the check are stale.
+        root.daemonReachable = false
+        root.connected = false
+        root.lastError = ""
+        root._parseError = ""
+        if (root.daemonStarting) {
+            root.daemonStarting = false
+            root.startWatch.stop()
+        }
+        root.reconcile()
+    }
+
     function _runLifecycle(action) {
         root._lifecycleAction = action
         if (action === "start") {
             root.daemonStarting = true
             root.startWatch.restart()
+            root._pendingRaw = ""
+            root._hasPendingRaw = false
+            // Drop a leftover status file before the new daemon can be read so
+            // it cannot look like the start's own first write.
+            root.lifecycleProc.command = ["sh", "-c",
+                "rm -f -- \"$1\"; exec systemctl --user start librepods.service",
+                "sh", root.statePath]
+        } else {
+            // The daemon removes its status file on a graceful exit; remove it
+            // too so a crashed or killed daemon cannot leave stale readings.
+            root.lifecycleProc.command = ["sh", "-c",
+                "systemctl --user stop librepods.service; rc=$?; "
+                    + "[ \"$rc\" -eq 0 ] && rm -f -- \"$1\"; exit $rc",
+                "sh", root.statePath]
         }
-        root.lifecycleProc.command = ["systemctl", "--user", action, "librepods.service"]
         root.lifecycleProc.running = true
     }
 
     function lifecycleExited(exitCode) {
         const action = root._lifecycleAction
         root._lifecycleAction = ""
-        if (exitCode !== 0) {
-            if (action === "start") {
+        root.unitKnown = true
+        if (action === "start") {
+            if (exitCode === 0) {
+                root.daemonActive = true
+                // A file written during the start was ignored; re-read now.
+                root.refresh()
+            } else {
+                root.daemonActive = false
                 root.daemonStarting = false
                 root.startWatch.stop()
                 root.startFailed = true
             }
+        } else if (action === "stop" && exitCode === 0) {
+            root.daemonActive = false
+            root.daemonStarting = false
+            root.startWatch.stop()
+            root.daemonReachable = false
+            root.connected = false
+            root.lastError = ""
+            root._parseError = ""
+            root._pendingRaw = ""
+            root._hasPendingRaw = false
+        }
+        if (exitCode !== 0) {
             const err = String(root.lifecycleProc.stderr.text || "").trim()
             root.lifecycleError = Parse.elideError(err || ("systemctl could not " + (action || "apply") + " librepods"))
         }
@@ -353,8 +482,21 @@ QtObject {
         printErrors: false
         // text() is stale inside the change signal, so both paths go through reload.
         onFileChanged: reload()
-        onLoaded: root.applyLine(text())
-        onLoadFailed: root.stateGone()
+        onLoaded: root.statusLoaded(text())
+        onLoadFailed: root.statusMissing()
+    }
+
+    property Process unitCheckProc: Process {
+        // Query the unit and remove a stale status file atomically in one
+        // process, so nothing can read the leftover after an inactive answer.
+        command: ["sh", "-c",
+            "state=$(systemctl --user is-active librepods.service 2>/dev/null); rc=$?; "
+                + "printf '%s' \"$state\"; "
+                + "if [ \"$rc\" -ne 0 ] || [ \"$state\" != active ]; then rm -f -- \"$1\"; fi; "
+                + "exit $rc",
+            "sh", root.statePath]
+        stdout: StdioCollector {}
+        onExited: function (exitCode) { root.unitChecked(exitCode) }
     }
 
     property Process ctlProcess: Process {
@@ -397,7 +539,9 @@ QtObject {
         interval: root.startTimeoutMs
         repeat: false
         onTriggered: {
-            if (root.daemonActive) return
+            if (root.daemonReachable) return
+            root._pendingRaw = ""
+            root._hasPendingRaw = false
             root.daemonStarting = false
             root.startFailed = true
             root.lifecycleError = "librepods did not start — journalctl --user -u librepods"
@@ -415,7 +559,16 @@ QtObject {
 
     property Connections bluetoothConn: Connections {
         target: BluetoothService
-        function onDataUpdated() { root.reconcile() }
+        function onDataUpdated() {
+            // Check the unit on the existing poll while the daemon is believed
+            // up; a dead or crashed unit must not leave stale battery visible.
+            if (root.lifecycleEnabled && root.daemonActive && !root.daemonStarting
+                    && !root.lifecycleBusy && !root.unitCheckProc.running) {
+                root.verifyDaemon()
+            } else {
+                root.reconcile()
+            }
+        }
     }
 
     Component.onCompleted: {
