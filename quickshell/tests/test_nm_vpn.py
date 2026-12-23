@@ -15,17 +15,15 @@ _spec = importlib.util.spec_from_file_location("nm_vpn", HELPER)
 nv = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(nv)
 
-# Records argv and the passwd-file content; fails when FAKE_NMCLI_FAIL is set.
+# Records argv (the last call, and every call in FAKE_NMCLI_LOG) and the
+# passwd-file content; fails when FAKE_NMCLI_FAIL is set.
 FAKE_NMCLI = r"""#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FAKE_NMCLI_LOG"
+[[ "$*" == "connection down "* ]] && exit 0
 printf '%s\n' "$@" > "$FAKE_NMCLI_ARGS"
 pf=""; prev=""
 for a in "$@"; do [[ $prev == passwd-file ]] && pf=$a; prev=$a; done
 if [[ -n $pf ]]; then cat "$pf" > "$FAKE_NMCLI_PASSWD"; else : > "$FAKE_NMCLI_PASSWD"; fi
-if [[ -n ${FAKE_NMCLI_FAIL_ONCE:-} && ! -e ${FAKE_NMCLI_FAIL_ONCE}.used ]]; then
-  : > "${FAKE_NMCLI_FAIL_ONCE}.used"
-  echo "Error: Connection activation failed: AUTH_FAILED" >&2
-  exit 4
-fi
 if [[ -n ${FAKE_NMCLI_FAIL:-} ]]; then
   echo "Error: Connection activation failed: $FAKE_NMCLI_FAIL" >&2
   exit 4
@@ -102,13 +100,35 @@ class PureLogic(unittest.TestCase):
         other = l2tp(data={"gateway": "g", "challenge-response-flags": "2"})
         self.assertEqual(nv.ask_keys(other), ["challenge-response"])   # only OpenVPN is special-cased
 
-    def test_username_needed(self):
-        self.assertTrue(nv.username_needed(openvpn()))
-        self.assertTrue(nv.username_needed(openvpn(data={"remote": "r", "connection-type": "password-tls"})))
-        self.assertFalse(nv.username_needed(openvpn(data={"remote": "r", "connection-type": "password",
-                                                         "username": "andrea.sergi"})))
-        self.assertFalse(nv.username_needed(openvpn(data={"remote": "r", "connection-type": "tls"})))
-        self.assertFalse(nv.username_needed(l2tp()))
+    def test_needed_asks_the_username_with_the_password(self):
+        # Like OpenVPN on Windows: whenever the user is asked to sign in, the
+        # username is part of it, saved or not.
+        saved = openvpn(data={"remote": "r", "connection-type": "password-tls", "password-flags": "2", "username": "alice"})
+        self.assertEqual(nv.needed(openvpn(), {}, {}), ["username", "password"])
+        self.assertEqual(nv.needed(saved, {}, {}), ["username", "password"])
+        self.assertEqual(nv.needed(saved, {"password": "pw"}, {"username": "bob"}), [])
+        self.assertEqual(nv.needed(saved, {"password": "pw"}, {}), [])          # the saved username is enough
+
+    def test_needed_does_not_ask_when_everything_is_saved(self):
+        rec = openvpn(data={"remote": "r", "connection-type": "password", "password-flags": "0", "username": "alice"},
+                      secrets={"password": "pw"})
+        self.assertEqual(nv.needed(rec, {}, {}), [])
+        del rec["data"]["username"]
+        self.assertEqual(nv.needed(rec, {}, {}), ["username"])
+
+    def test_needed_leaves_other_logins_alone(self):
+        self.assertEqual(nv.needed(openvpn(data={"remote": "r", "connection-type": "tls"}), {}, {}), [])
+        self.assertEqual(nv.needed(l2tp(), {}, {}), ["ipsec-psk"])
+
+    def test_framing_verdict(self):
+        bad = "Bad LZO decompression header byte: 42"
+        up = "Initialization Sequence Completed"
+        self.assertEqual(nv.framing_verdict(0, [up, bad]), "mismatch")
+        self.assertEqual(nv.framing_verdict(0, ["Bad compression stub (swap) decompression header byte: 42"]), "mismatch")
+        self.assertEqual(nv.framing_verdict(300, [up, bad]), "ok")       # traffic arrives: the line is another VPN's
+        self.assertEqual(nv.framing_verdict(0, [up]), "wait")
+        self.assertEqual(nv.framing_verdict(0, []), "unknown")           # the journal is not readable
+        self.assertEqual(nv.framing_verdict(None, [up]), "gone")
 
     def test_apply_keeps_flags_and_removes_absent_data(self):
         rec = nv.apply_request(l2tp(), edit(name="Office 2"))
@@ -204,8 +224,10 @@ class Cli(unittest.TestCase):
         os.chmod(self.nmcli, 0o755)
         self.args_file = os.path.join(d, "nmcli-args")
         self.passwd_file = os.path.join(d, "nmcli-passwd")
+        self.log_file = os.path.join(d, "nmcli-log")
         self.env = dict(os.environ, NM_VPN_FAKE_STATE=self.state, NM_VPN_NMCLI_BIN=self.nmcli,
-                        FAKE_NMCLI_ARGS=self.args_file, FAKE_NMCLI_PASSWD=self.passwd_file)
+                        FAKE_NMCLI_ARGS=self.args_file, FAKE_NMCLI_PASSWD=self.passwd_file,
+                        FAKE_NMCLI_LOG=self.log_file, NM_VPN_FRAMING_WAIT="0")
         self.env.pop("FAKE_NMCLI_FAIL", None)
 
     def tearDown(self):
@@ -214,6 +236,26 @@ class Cli(unittest.TestCase):
     def stored(self, uuid):
         with open(self.state) as f:
             return json.load(f)["profiles"][uuid]
+
+    def set_state(self, **changes):
+        with open(self.state) as f:
+            st = json.load(f)
+        st.update(changes)
+        with open(self.state, "w") as f:
+            json.dump(st, f)
+
+    def set_profile_data(self, uuid, **data):
+        with open(self.state) as f:
+            st = json.load(f)
+        st["profiles"][uuid]["data"].update(data)
+        self.set_state(profiles=st["profiles"])
+
+    def nmcli_calls(self):
+        """"up" / "down" per nmcli call, in order."""
+        if not os.path.exists(self.log_file):
+            return []
+        with open(self.log_file) as f:
+            return ["down" if " down " in " " + ln else "up" for ln in f]
 
     def run_cli(self, cmd, req, **extra):
         p = subprocess.run([sys.executable, "-I", HELPER, cmd], input=req if isinstance(req, str) else json.dumps(req),
@@ -328,25 +370,75 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.stored("u-openvpn")["data"]["username"], "andrea.sergi")
         with open(self.passwd_file) as f:
             self.assertEqual(f.read(), "vpn.secrets.password:pw-1\n")
-        # The profile now carries the username, so the next connect asks only
-        # for the password.
-        r = self.run_cli("connect", {"uuid": "u-openvpn", "secrets": {"password": "pw-1"}})
-        self.assertEqual(r, {"ok": True})
+        # The next connect asks for both again, with the username filled in.
+        r = self.run_cli("connect", {"uuid": "u-openvpn"})
+        self.assertEqual(r, {"ok": False, "need": ["username", "password"], "type": "openvpn",
+                             "values": {"username": "andrea.sergi"}})
 
-    def test_connect_retries_once_after_saving_a_username(self):
-        marker = os.path.join(self.tmp.name, "fail-once")
+    def test_connect_can_change_a_saved_username(self):
+        self.set_profile_data("u-openvpn", username="jjjjjjjj")
         r = self.run_cli("connect", {"uuid": "u-openvpn", "data": {"username": "andrea.sergi"},
-                                     "secrets": {"password": "pw-1"}},
-                         FAKE_NMCLI_FAIL_ONCE=marker)
+                                     "secrets": {"password": "pw-1"}})
         self.assertEqual(r, {"ok": True})
-        self.assertTrue(os.path.exists(marker + ".used"))
         self.assertEqual(self.stored("u-openvpn")["data"]["username"], "andrea.sergi")
 
-    def test_connect_does_not_retry_without_a_new_username(self):
-        marker = os.path.join(self.tmp.name, "fail-l2tp")
-        r = self.run_cli("connect", {"uuid": "u-office", "secrets": {"ipsec-psk": "p"}},
-                         FAKE_NMCLI_FAIL_ONCE=marker)
+    def test_rejected_login_asks_again_after_one_attempt(self):
+        self.set_state(login_rejections=1)
+        r = self.run_cli("connect", {"uuid": "u-openvpn", "data": {"username": "alice"}, "secrets": {"password": "bad-pw"}})
+        self.assertEqual(r, {"ok": False, "need": ["username", "password"], "type": "openvpn",
+                             "values": {"username": "alice"}, "error": nv.LOGIN_REJECTED})
+        self.assertEqual(self.nmcli_calls(), ["up"])       # never hammer the server with the same password
+        self.assertNotIn("bad-pw", json.dumps(r))
+
+    def test_rejected_login_restores_the_route_mode(self):
+        self.set_state(login_rejections=1)
+        self.run_cli("connect", {"uuid": "u-openvpn", "mode": "split", "data": {"username": "alice"}, "secrets": {"password": "x"}})
+        self.assertEqual(self.stored("u-openvpn")["native"]["ipv4.never-default"], "no")
+
+    def test_rejected_saved_login_says_to_edit_the_profile(self):
+        self.run_cli("update", edit(uuid="u-office", secrets={"ipsec-psk": {"mode": "save", "value": "p"}}))
+        self.set_state(login_rejections=1)
+        r = self.run_cli("connect", {"uuid": "u-office"})
+        self.assertEqual(r, {"ok": False, "error": nv.SAVED_LOGIN_REJECTED})
+
+    def test_a_failed_connect_is_not_retried(self):
+        r = self.run_cli("connect", {"uuid": "u-openvpn", "data": {"username": "alice"}, "secrets": {"password": "p"}},
+                         FAKE_NMCLI_FAIL="boom")
         self.assertFalse(r["ok"])
+        self.assertEqual(self.nmcli_calls(), ["up"])
+
+    CONNECT = {"uuid": "u-openvpn", "data": {"username": "alice"}, "secrets": {"password": "pw-1"}}
+
+    def test_unused_compression_is_turned_off_and_reconnected(self):
+        self.set_profile_data("u-openvpn", **{"comp-lzo": "adaptive"})
+        self.set_state(evidence=[[0, ["Initialization Sequence Completed", "Bad LZO decompression header byte: 42"]]])
+        r = self.run_cli("connect", self.CONNECT)
+        self.assertEqual(r, {"ok": True, "note": nv.COMPRESSION_OFF})
+        self.assertNotIn("comp-lzo", self.stored("u-openvpn")["data"])
+        self.assertEqual(self.nmcli_calls(), ["up", "down", "up"])
+        with open(self.passwd_file) as f:
+            self.assertEqual(f.read(), "vpn.secrets.password:pw-1\n")      # the reconnect signs in again
+
+    def test_compression_the_server_uses_is_kept(self):
+        self.set_profile_data("u-openvpn", **{"comp-lzo": "adaptive"})
+        self.set_state(evidence=[[300, ["Initialization Sequence Completed"]]])
+        self.assertEqual(self.run_cli("connect", self.CONNECT), {"ok": True})
+        self.assertEqual(self.stored("u-openvpn")["data"]["comp-lzo"], "adaptive")
+        self.assertEqual(self.nmcli_calls(), ["up"])
+
+    def test_compression_is_kept_without_proof(self):
+        for evidence in ([0, []], [0, ["Initialization Sequence Completed"]]):    # unreadable journal; a quiet tunnel
+            self.set_profile_data("u-openvpn", **{"comp-lzo": "adaptive"})
+            self.set_state(evidence=[evidence])
+            self.assertEqual(self.run_cli("connect", self.CONNECT), {"ok": True})
+            self.assertEqual(self.stored("u-openvpn")["data"]["comp-lzo"], "adaptive")
+
+    def test_cancelling_during_the_compression_check_stays_disconnected(self):
+        self.set_profile_data("u-openvpn", **{"comp-lzo": "adaptive"})
+        self.set_state(evidence=[[None, []]])
+        r = self.run_cli("connect", self.CONNECT)
+        self.assertEqual(r, {"ok": False, "error": "Disconnected"})
+        self.assertEqual(self.nmcli_calls(), ["up"])
 
     def test_connect_rejects_non_username_data(self):
         r = self.run_cli("connect", {"uuid": "u-openvpn", "data": {"username": "alice", "remote": "x"},

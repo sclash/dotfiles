@@ -23,9 +23,10 @@ printf 'not a vpn\n' > "$tmp/hm/Documents/notes.txt"
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/nmcli" <<'STUB'
 #!/bin/sh
-# Stand-in nmcli: three saved profiles and nothing else.
+# Stand-in nmcli: three saved profiles, and as active whatever nm-vpn put in $ACTIVE.
 printf '%s\n' "$*" >> "$NMCLI_LOG"
 case "$*" in
+  *"UUID,TYPE,STATE,NAME connection show --active"*) cat "$ACTIVE" ;;
   *"connection show --active"*) : ;;
   *"connection show"*) printf 'Office:uuid-l2tp:vpn\nWork:uuid-openvpn:vpn\nHome WG:uuid-wg:wireguard\nCafe:uuid-wifi:802-11-wireless\n' ;;
 esac
@@ -68,6 +69,12 @@ elif cmd == "import":
 elif cmd == "connect":
     if req.get("uuid") == "uuid-wg":
         out = {"ok": True}
+    elif req.get("uuid") in ("uuid-poll", "uuid-poll-off"):
+        # One connected, with a colon in its name, and one still signing in.
+        with open(os.environ["ACTIVE"], "w") as f:
+            if req["uuid"] == "uuid-poll":
+                f.write("uuid-wg:wireguard:activated:Home\\: WG\nuuid-l2tp:vpn:activating:Office\n")
+        out = {"ok": True, "note": "smoke note"}
     elif req.get("uuid") == "uuid-openvpn":
         data = req.get("data") or {}
         secrets = req.get("secrets") or {}
@@ -76,7 +83,11 @@ elif cmd == "connect":
             need.append("username")
         if not (secrets.get("password") or "").strip():
             need.append("password")
-        out = {"ok": True} if not need else {"ok": False, "need": need, "type": "openvpn"}
+        if secrets.get("password") == "smoke-wrong":
+            out = {"ok": False, "need": ["username", "password"], "type": "openvpn",
+                   "values": {"username": data["username"]}, "error": "smoke rejection"}
+        else:
+            out = {"ok": True} if not need else {"ok": False, "need": need, "type": "openvpn"}
     else:
         has = "ipsec-psk" in (req.get("secrets") or {})
         out = {"ok": True} if has else {"ok": False, "need": ["ipsec-psk"], "type": "l2tp"}
@@ -87,8 +98,9 @@ STUB
 chmod +x "$tmp/bin/nmcli" "$tmp/bin/nm-vpn"
 : > "$tmp/nm-vpn.log"
 : > "$tmp/nmcli.log"
+: > "$tmp/active"
 
-HOME="$tmp/hm" PATH="$tmp/bin:$PATH" NMVPN_LOG="$tmp/nm-vpn.log" NMCLI_LOG="$tmp/nmcli.log" QS_NO_POLKIT_AGENT=1 \
+HOME="$tmp/hm" PATH="$tmp/bin:$PATH" NMVPN_LOG="$tmp/nm-vpn.log" NMCLI_LOG="$tmp/nmcli.log" ACTIVE="$tmp/active" QS_NO_POLKIT_AGENT=1 \
   QT_QPA_PLATFORM=offscreen timeout 120 quickshell -p "$root/shell.qml" > "$tmp/log" 2>&1
 
 if grep -rn "nm-connection-editor" "$here/../components" "$here/../services"; then echo "FAIL nm-connection-editor is still referenced"; exit 1; fi
@@ -103,7 +115,7 @@ def ok(cond, msg):
     print(("OK   " if cond else "FAIL ") + msg)
     if not cond:
         bad += 1
-ok(all("smoke-secret" not in " ".join(c["argv"]) and "smoke-password" not in " ".join(c["argv"]) for c in calls),
+ok(all(s not in " ".join(c["argv"]) for c in calls for s in ("smoke-secret", "smoke-password", "smoke-wrong")),
    "secrets never reach nm-vpn's argv")
 connects = [c for c in calls if c["argv"][:1] == ["connect"]]
 ok(any((c["req"].get("secrets") or {}).get("ipsec-psk") == "smoke-secret-1" for c in connects),

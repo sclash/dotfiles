@@ -85,19 +85,38 @@ WlrLayershell {
     // asks for the route mode first.
     function requestVpnConnect(v) {
         if (!v) return
-        if (NetworkService.vpnIsActive(v.name)) {
+        confirmText = ""; pendingAction = null
+        NetworkService.lastError = ""; NetworkService.vpnNote = ""
+        if (NetworkService.vpnIsActive(v.uuid)) {
             NetworkService.vpnDisconnect(v.uuid)
             return
         }
         // A connect already in flight owns the keyboard and the dialogs; a
         // second Enter must not reopen the route chooser behind it.
-        if (NetworkService.connecting) return
+        if (NetworkService.connecting || NetworkService.vpnIsConnecting(v.uuid)) return
         if (!NetworkService.helperAvailable || v.type === "wireguard") {
             NetworkService.vpnConnect(v.uuid)
             return
         }
         modePrompt.open(v.uuid, v.name)
         Qt.callLater(() => { root.scrollToAnchor(modePrompt); modePrompt.forceActiveFocus() })
+    }
+
+    // d in /vpn: disconnect the selected VPN, or cancel it while it connects.
+    // The Wi-Fi underneath is left alone.
+    function disconnectSelectedVpn() {
+        const it = navItems[selIndex]
+        const v = it && it.kind === "vpn" ? filteredVpn[it.idx] : null
+        if (!v) return
+        if (NetworkService.vpnIsConnecting(v.uuid)) NetworkService.vpnCancelConnect(v.uuid)
+        else if (NetworkService.vpnIsActive(v.uuid)) NetworkService.vpnDisconnect(v.uuid)
+    }
+
+    // Tab can reach a field below the fold: keep the focused one in view.
+    readonly property Item focusedItem: viewHost.Window.activeFocusItem
+    onFocusedItemChanged: {
+        if (!isOpen || !focusedItem || focusedItem === mainCol || focusedItem === viewHost) return
+        Qt.callLater(() => { if (root.focusedItem) root.scrollToAnchor(secretPrompt.visible ? secretPrompt : root.focusedItem) })
     }
 
     // A view slot of the stack (STYLE.md §2.5 slide + cross-fade).
@@ -122,8 +141,10 @@ WlrLayershell {
     Rectangle { anchors.fill: parent; color: Theme.overlay; MouseArea { anchors.fill: parent; onClicked: root.close() } }
 
     Rectangle {
+        id: card
         width: 620
-        height: Math.min(640, mainCol.implicitHeight + Theme.padL*2)
+        readonly property real fullHeight: Math.min(640, mainCol.implicitHeight + Theme.padL*2)   // where the animation ends
+        height: fullHeight
         Behavior on height { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
         anchors.centerIn: parent
         radius: Theme.roundingLauncher
@@ -131,6 +152,7 @@ WlrLayershell {
         border.width: 1
         border.color: Theme.borderActive
         clip: true
+        MouseArea { anchors.fill: parent }       // a click on the card's margin must not reach the overlay and close
         Flickable {
             id: scrollView
             anchors.fill: parent
@@ -139,6 +161,8 @@ WlrLayershell {
             contentWidth: width
             contentHeight: mainCol.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
+            onContentHeightChanged: Qt.callLater(root.revealAnchor)
+            onMovementStarted: root.anchor = null
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
                 width: 4
@@ -414,7 +438,7 @@ WlrLayershell {
                 id: vpnList
                 visible: root.view === "vpn"
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(80, contentHeight)
+                Layout.preferredHeight: Math.min(5 * 48 - 4, contentHeight)   // five rows, then it scrolls
                 clip: true
                 spacing: 4
                 model: filteredVpn
@@ -425,9 +449,9 @@ WlrLayershell {
                     height: 44
                     radius: Theme.roundingItem
                     readonly property bool isSel: { const it = root.navItems[root.selIndex]; return it !== undefined && it.kind === "vpn" && it.idx === index }
-                    readonly property bool isActive: NetworkService.vpnActiveNames.indexOf(modelData.name) !== -1
-                        || (NetworkService.vpnActiveNames.length === 0 && NetworkService.vpnActive
-                            && NetworkService.vpnName === modelData.name)
+                    readonly property bool isActive: NetworkService.vpnActiveUuids.indexOf(modelData.uuid) !== -1
+                    readonly property bool isConnecting: modelData.uuid === NetworkService.vpnConnectingUuid
+                        || NetworkService.vpnActivatingUuids.indexOf(modelData.uuid) !== -1
                     color: isSel ? Theme.bgSelected : (vpnMA.containsMouse ? Theme.bgHover : "transparent")
                     border.color: isSel ? Theme.borderSelected : "transparent"
                     border.width: 1
@@ -445,13 +469,13 @@ WlrLayershell {
                         Text { text: Icons.vpn; font.family: Theme.fontFamily; font.pixelSize: 14; color: isActive ? Theme.accent : Theme.fgMuted }
                         Text { text: modelData.name; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.fg; Layout.fillWidth: true; elide: Text.ElideRight }
                         Text { visible: isActive; text: "●"; font.pixelSize: 8; color: Theme.success }
-                        Text { text: isActive ? "active" : ""; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.fgMuted }
+                        Text { text: isActive ? "active" : (isConnecting ? "connecting…" : ""); font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.fgMuted }
                         Text {
-                            text: "Delete"
+                            text: isConnecting ? "Cancel" : "Delete"
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             color: Theme.critical
-                            MouseArea { anchors.fill: parent; onClicked: requestVpnDelete(modelData.name, modelData.uuid) }
+                            MouseArea { anchors.fill: parent; onClicked: isConnecting ? NetworkService.vpnCancelConnect(modelData.uuid) : requestVpnDelete(modelData.name, modelData.uuid) }
                         }
                     }
                 }
@@ -623,10 +647,20 @@ WlrLayershell {
                 wrapMode: Text.Wrap
             }
             Text {
+                visible: NetworkService.vpnNote !== "" && root.view === "vpn"
+                text: NetworkService.vpnNote
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                color: Theme.fgMuted
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            Text {
                 text: {
                     if (confirmText) return confirmText
+                    if (NetworkService.vpnConnectingUuid !== "" && root.view === "vpn") return "Connecting… · d cancel"
                     if (NetworkService.busy) return "Working…"
-                    if (root.view === "vpn") return "j/k · Enter connect · e edit · x delete · /nearby /known /vpn · Esc back"
+                    if (root.view === "vpn") return "j/k · Enter connect · d disconnect · e edit · x delete · /nearby /known · Esc back"
                     return "j/k · Enter act · /nearby /known /vpn · x delete · d disc · r rescan · Esc back · Esc close"
                 }
                 font.family: Theme.fontFamily
@@ -668,18 +702,24 @@ WlrLayershell {
                         onImported: (uuid) => root.editProfile(uuid)
                         onBack: root.popView()
                         onRefocus: viewHost.forceActiveFocus()
+                        onReveal: (item) => Qt.callLater(() => root.scrollToAnchor(item))
                     }
                 }
             }   // viewHost
         }
         }
         Keys.onPressed: (e)=>{
-            if(e.key===Qt.Key_Q) { root.close(); e.accepted=true; return }
-            if (root.top !== "home") { root.currentView().handleKey(e); return }
+            // A y/n question takes every key: Enter must not connect the VPN
+            // it asks about deleting.
             if (confirmText !== "") {
-                if(e.key===Qt.Key_Y) { confirmYes(); e.accepted=true; return }
-                else if(e.key===Qt.Key_N || e.key===Qt.Key_Escape) { confirmText=""; e.accepted=true; return }
+                if(e.key===Qt.Key_Y) confirmYes()
+                else if(e.key===Qt.Key_N || e.key===Qt.Key_Escape) { confirmText=""; pendingAction=null }
+                e.accepted=true
+                return
             }
+            // Not in the form: q on a button or toggle would drop what was typed.
+            if(e.key===Qt.Key_Q && root.top !== "form") { root.close(); e.accepted=true; return }
+            if (root.top !== "home") { root.currentView().handleKey(e); return }
             if(e.key===Qt.Key_Escape) {
                 if(modePrompt.visible){ modePrompt.cancel(); e.accepted=true }
                 else if(secretPrompt.visible){ secretPrompt.cancel(); e.accepted=true }
@@ -692,14 +732,14 @@ WlrLayershell {
             else if(e.key===Qt.Key_J || e.key===Qt.Key_Down) { root.moveSel(1); e.accepted=true }
             else if(e.key===Qt.Key_K || e.key===Qt.Key_Up) { root.moveSel(-1); e.accepted=true }
             else if(e.key===Qt.Key_Return || e.key===Qt.Key_Enter) { root.activate(); e.accepted=true }
-            else if(e.key===Qt.Key_D) { NetworkService.disconnect(); e.accepted=true }
+            else if(e.key===Qt.Key_D) { if(root.view === "vpn") root.disconnectSelectedVpn(); else NetworkService.disconnect(); e.accepted=true }
             else if(e.key===Qt.Key_X) { root.requestDelete(); e.accepted=true }
             else if(e.key===Qt.Key_E) { root.editSelected(); e.accepted=true }
             else if(e.text==="/") { filterActive=true; filterField.forceActiveFocus(); e.accepted=true }
             else if(e.key===Qt.Key_R) { NetworkService.rescanWifi(); e.accepted=true }
         }
     }
-    onIsOpenChanged: if(isOpen) { root.resetVpnViews(); NetworkService.lastError = ""; NetworkService.refresh(); NetworkService.rescanWifi(); filterField.text=""; root.view="nearby"; selIndex=0; confirmText=""; updateModels(); Qt.callLater(()=> mainCol.forceActiveFocus()) }
+    onIsOpenChanged: if(isOpen) { root.resetVpnViews(); NetworkService.lastError = ""; NetworkService.vpnNote = ""; NetworkService.refresh(); NetworkService.rescanWifi(); filterField.text=""; root.view="nearby"; selIndex=0; confirmText=""; updateModels(); Qt.callLater(()=> mainCol.forceActiveFocus()) }
     property var filteredKnown: []
     property var filteredScan: []
     property var filteredVpn: []
@@ -785,10 +825,16 @@ WlrLayershell {
         else if(it.kind==="vpnAdd") anchor = vpnAddRow
         if(anchor && scrollView) Qt.callLater(()=> scrollToAnchor(anchor))
     }
-    function scrollToAnchor(item){
+    // A view that has just opened is laid out a frame later, so the target may
+    // still move: reveal it again when the content height changes, until the
+    // user scrolls.
+    property Item anchor: null
+    function scrollToAnchor(item){ anchor = item; revealAnchor() }
+    function revealAnchor(){
+        const item = anchor
         if(!item || !item.visible) return
         const targetY = item.mapToItem(mainCol, 0, 0).y
-        const viewH = scrollView.height
+        const viewH = card.fullHeight - Theme.padL*2
         const maxY = Math.max(0, scrollView.contentHeight - viewH)
         if(targetY < scrollView.contentY) scrollView.contentY = Math.max(0, targetY - Theme.gapM)
         else if(targetY + item.height > scrollView.contentY + viewH) scrollView.contentY = Math.min(maxY, targetY + item.height + Theme.gapM - viewH)
@@ -827,9 +873,11 @@ WlrLayershell {
         let s = NetworkService.scannedNetworks
         let v = NetworkService.vpnConnections
         if(q){ k=k.filter(x=> x.name.toLowerCase().indexOf(q)!==-1); s=s.filter(x=> x.ssid.toLowerCase().indexOf(q)!==-1); v=v.filter(x=> x.name.toLowerCase().indexOf(q)!==-1) }
-        filteredKnown=k
-        filteredScan=s
-        filteredVpn=v
+        // This runs on every poll. Assigning a list rebuilds its rows, which
+        // loses hover, scroll position and a click in progress: only when changed.
+        if (!same(filteredKnown, k)) filteredKnown=k
+        if (!same(filteredScan, s)) filteredScan=s
+        if (!same(filteredVpn, v)) filteredVpn=v
         const items=[]
         items.push({kind:"current"})
         items.push({kind:"power"})
@@ -837,7 +885,9 @@ WlrLayershell {
         if(root.view==="nearby"){ for(let i=0;i<s.length;i++) items.push({kind:"nearby", idx:i}) }
         else if(root.view==="known"){ for(let i=0;i<k.length;i++) items.push({kind:"known", idx:i}) }
         else if(root.view==="vpn"){ for(let i=0;i<v.length;i++) items.push({kind:"vpn", idx:i}); items.push({kind:"vpnAdd"}) }
-        navItems=items
+        const selBefore = selIndex
+        const itemsChanged = !same(navItems, items)
+        if (itemsChanged) navItems=items
         // Entering the VPN view selects the first VPN, or "Add VPN…" when empty,
         // so Enter never falls through to the Power button (spec §9).
         if (root.view === "vpn" && appliedView !== "vpn") {
@@ -848,8 +898,9 @@ WlrLayershell {
         }
         appliedView = root.view
         selIndex=Math.max(0, Math.min(selIndex, items.length-1))
-        Qt.callLater(()=> ensureVisible(selIndex))
+        if (itemsChanged || selIndex !== selBefore) Qt.callLater(()=> ensureVisible(selIndex))
     }
+    function same(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
     Connections {
         target: NetworkService
         function onDataUpdated(){ updateModels() }
@@ -863,8 +914,8 @@ WlrLayershell {
                 && NetworkService.connectingSsid === modePrompt.vpnName)
                 modePrompt.close()
         }
-        function onVpnActiveChanged() {
-            if (modePrompt.visible && NetworkService.vpnIsActive(modePrompt.vpnName))
+        function onVpnActiveUuidsChanged() {
+            if (modePrompt.visible && NetworkService.vpnIsActive(modePrompt.uuid))
                 modePrompt.close()
         }
         function onVpnNeedChanged(){
@@ -874,7 +925,7 @@ WlrLayershell {
             modePrompt.close()
             root.view = "vpn"
             root.updateModels()
-            Qt.callLater(() => { secretPrompt.focusFirst(); root.scrollToAnchor(secretPrompt) })
+            Qt.callLater(() => { secretPrompt.start(); root.scrollToAnchor(secretPrompt) })
         }
     }
     Component.onCompleted: updateModels()

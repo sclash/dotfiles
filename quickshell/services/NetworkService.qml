@@ -14,6 +14,8 @@ QtObject {
     property bool vpnActive: false
     property string vpnName: ""
     property var vpnActiveNames: []           // every active VPN/WireGuard, not just the first
+    property var vpnActiveUuids: []           // the same, by uuid: two profiles may share a name
+    property var vpnActivatingUuids: []       // still connecting: NetworkManager lists these as active too
     readonly property string vpnActiveLabel: {
         const n = root.vpnActiveNames.length
         if (n === 0) return root.vpnName
@@ -47,11 +49,18 @@ QtObject {
     property string vpnNeedName: ""
     property string vpnNeedType: ""
     property string vpnNeedMode: ""           // route choice kept across an Ask-secrets round trip
+    property var vpnNeedValues: ({})          // saved values to start the prompt with (never secrets)
+    property string vpnNeedError: ""          // why it asks again, when a login was rejected
+    property string vpnConnectingUuid: ""     // the profile nm-vpn is connecting
+    property string vpnNote: ""               // what a successful connect had to change
+    property bool _vpnCancelled: false
     property var importCandidates: []         // config files found by refreshImportCandidates()
     property var _helperCb: null
     property var _helperResult: null          // parsed answer, handed to the callback once the process has exited
     property bool _helperExited: false
     property string _helperPayload: ""
+    property string _helperCmd: ""
+    property var _helperQueue: []             // requests waiting for the one that is running
     readonly property bool busy: nmUpProc.running || nmScanConnectProc.running || nmDownProc.running || helperProc.running
     signal dataUpdated()
 
@@ -130,29 +139,43 @@ QtObject {
         root.nmRadioProc.command = ["nmcli", "radio", "wifi", root.wifiEnabled ? "off" : "on"]
         root.nmRadioProc.running = true
     }
-    // Connects through nm-vpn. Secrets set to Ask come back as `need`, and so
-    // does a missing OpenVPN username; the Network Center prompts and calls
-    // this again with them. Without nm-vpn, plain nmcli (no prompt).
+    // Connects through nm-vpn. Secrets set to Ask come back as `need`, with
+    // the username for an OpenVPN login, and again with an error when the VPN
+    // rejects it; the Network Center prompts and calls this again with them.
+    // Without nm-vpn, plain nmcli (no prompt).
     function vpnConnect(uuid, secrets, mode, data) {
         const v = root.vpnConnections.filter(x => x.uuid === uuid)[0]
         const name = v ? v.name : ""
         root.lastError = ""
+        root.vpnNote = ""
         if (!root.helperAvailable) {
             root.nmVpnUpProc.command = ["nmcli", "connection", "up", "uuid", uuid]
             root.nmVpnUpProc.running = true
             return
         }
+        root._vpnCancelled = false
+        root.vpnConnectingUuid = uuid
         root.connectingSsid = name
         root.connecting = true
         root._runHelper("connect", { uuid: uuid, mode: mode || "", secrets: secrets || {}, data: data || {} }, r => {
+            const cancelled = root._vpnCancelled
+            root._vpnCancelled = false
             root.connecting = false
             root.connectingSsid = ""
-            if (r.ok) root.vpnCancelNeed()
-            else if (r.need && r.need.length > 0) {
+            root.vpnConnectingUuid = ""
+            if (cancelled) {
+                root.vpnCancelNeed()
+                if (r.ok) root.vpnDisconnect(uuid)   // it came up before the cancel reached it
+            } else if (r.ok) {
+                root.vpnCancelNeed()
+                root.vpnNote = r.note || ""
+            } else if (r.need && r.need.length > 0) {
                 root.vpnNeedUuid = uuid
                 root.vpnNeedName = name
                 root.vpnNeedType = r.type || ""
                 root.vpnNeedMode = mode || ""
+                root.vpnNeedValues = r.values || {}
+                root.vpnNeedError = r.error || ""
                 root.vpnNeed = r.need             // last: listeners see the fields above
             } else {
                 root.vpnCancelNeed()
@@ -162,11 +185,13 @@ QtObject {
             root.dataUpdated()
         })
     }
-    function vpnCancelNeed() { root.vpnNeed = []; root.vpnNeedUuid = ""; root.vpnNeedName = ""; root.vpnNeedType = ""; root.vpnNeedMode = "" }
-    function vpnIsActive(name) {
-        if (root.vpnActiveNames.length > 0) return root.vpnActiveNames.indexOf(name) !== -1
-        return root.vpnActive && root.vpnName === name   // fallback for tests/older state
+    function vpnCancelNeed() { root.vpnNeed = []; root.vpnNeedUuid = ""; root.vpnNeedName = ""; root.vpnNeedType = ""; root.vpnNeedMode = ""; root.vpnNeedValues = {}; root.vpnNeedError = "" }
+    function vpnCancelConnect(uuid) {
+        if (uuid === root.vpnConnectingUuid) root._vpnCancelled = true
+        root.vpnDisconnect(uuid)
     }
+    function vpnIsActive(uuid) { return root.vpnActiveUuids.indexOf(uuid) !== -1 }
+    function vpnIsConnecting(uuid) { return uuid === root.vpnConnectingUuid || root.vpnActivatingUuids.indexOf(uuid) !== -1 }
     function vpnLoad(uuid, cb) { root._runHelper("get", { uuid: uuid }, cb) }
     function vpnSave(request, cb) {
         root._runHelper(request.uuid ? "update" : "add", request, r => { if (r.ok) root.vpnProc.running = true; if (cb) cb(r) })
@@ -182,10 +207,17 @@ QtObject {
         root.importScanProc.environment = ({ EXTS: VpnSchema.importExtensions(root.vpnTypes).join(" ") })
         root.importScanProc.running = true
     }
+    // One request at a time; others wait their turn. A connect can take
+    // minutes, so nothing waits for that.
     function _runHelper(cmd, request, cb) {
         const done = cb || function () {}
         if (!root.helperAvailable) { done({ ok: false, error: "nm-vpn is not installed — run update" }); return }
-        if (root.helperProc.running) { done({ ok: false, error: "Busy — try again" }); return }
+        if (root._helperCb || root.helperProc.running) {
+            if (root._helperCmd === "connect") done({ ok: false, error: "Still connecting to " + root.connectingSsid })
+            else root._helperQueue = root._helperQueue.concat([{ cmd: cmd, request: request, cb: done }])
+            return
+        }
+        root._helperCmd = cmd
         root._helperCb = done
         root._helperResult = null
         root._helperExited = false
@@ -216,14 +248,19 @@ QtObject {
         root._helperPayload = ""                // also when nm-vpn failed to start
         root.helperWatch.stop()
         cb(r)
+        if (root._helperQueue.length > 0 && !root._helperCb) {
+            const next = root._helperQueue[0]
+            root._helperQueue = root._helperQueue.slice(1)
+            root._runHelper(next.cmd, next.request, next.cb)
+        }
     }
-    function vpnDisconnect(uuid) { root.nmVpnDownProc.command = ["nmcli", "connection", "down", "uuid", uuid]; root.nmVpnDownProc.running = true }
+    function vpnDisconnect(uuid) { root.lastError = ""; root.vpnNote = ""; root.nmVpnDownProc.command = ["nmcli", "connection", "down", "uuid", uuid]; root.nmVpnDownProc.running = true }
     function vpnDelete(uuid) { root.nmVpnDelProc.command = ["nmcli", "connection", "delete", "uuid", uuid]; root.nmVpnDelProc.running = true }
     function refresh() { root.pollProc.running = true; root.knownProc.running = true; root.vpnProc.running = true; if (root.helperAvailable) root.loadVpnTypes(); else root.vpnProbe.running = true }
 
     property Process pollProc: Process {
         running: true
-        command: ["sh", "-c", "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null; echo '---IP---'; nmcli -t -f IP4.ADDRESS device show 2>/dev/null | head -n 5; echo '---VPN---'; nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | grep -E ':(vpn|wireguard)$' || true; echo '---WIFI---'; nmcli -t -f IN-USE,SIGNAL,SSID device wifi list --rescan no 2>/dev/null | head -n 20; echo '---RADIO---'; nmcli radio wifi; echo '---PLANE---'; rfkill list 2>/dev/null"]
+        command: ["sh", "-c", "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null; echo '---IP---'; nmcli -t -f IP4.ADDRESS device show 2>/dev/null | head -n 5; echo '---VPN---'; nmcli -t -f UUID,TYPE,STATE,NAME connection show --active 2>/dev/null | grep -E '^[^:]*:(vpn|wireguard):' || true; echo '---WIFI---'; nmcli -t -f IN-USE,SIGNAL,SSID device wifi list --rescan no 2>/dev/null | head -n 20; echo '---RADIO---'; nmcli radio wifi; echo '---PLANE---'; rfkill list 2>/dev/null"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const txt = this.text
@@ -267,8 +304,13 @@ QtObject {
                 }
                 const ipLines = ipPart.trim().split("\n").filter(Boolean).map(l=> l.replace("IP4.ADDRESS[1]:","").split("/")[0].trim()).filter(ip=> ip && ip !== "127.0.0.1" && !ip.startsWith("172.17."))
                 root.ipaddr = ipLines.length > 0 ? ipLines[0] : ""
-                const vpnLines = vpnPart.trim().split("\n").filter(Boolean)
-                root.vpnActiveNames = vpnLines.map(l => l.split(":")[0])
+                // UUID:TYPE:STATE:NAME. A VPN that is still signing in is
+                // listed too, so only "activated" counts as connected.
+                const vpns = vpnPart.trim().split("\n").filter(Boolean).map(l => root.splitTerse(l))
+                const up = vpns.filter(v => v[2] === "activated")
+                root.vpnActivatingUuids = vpns.filter(v => v[2] === "activating").map(v => v[0])
+                root.vpnActiveUuids = up.map(v => v[0])
+                root.vpnActiveNames = up.map(v => v[3] || "")
                 root.vpnActive = root.vpnActiveNames.length > 0
                 root.vpnName = root.vpnActive ? root.vpnActiveNames[0] : ""
                 root.dataUpdated()
@@ -341,7 +383,8 @@ QtObject {
     }
     property Process nmVpnDownProc: Process {
         stdout: StdioCollector { onStreamFinished: root.pollProc.running = true }
-        stderr: StdioCollector { onStreamFinished: root.reportError(this.text) }
+        // Cancelling a connect that is not listed yet is no error: vpnConnect's callback finishes it.
+        stderr: StdioCollector { onStreamFinished: if (!root._vpnCancelled) root.reportError(this.text) }
     }
     property Process nmVpnDelProc: Process {
         stdout: StdioCollector { onStreamFinished: root.vpnProc.running = true }

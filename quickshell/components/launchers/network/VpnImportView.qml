@@ -30,8 +30,10 @@ Item {
     signal imported(string uuid)
     signal back()
     signal refocus()
+    signal reveal(var item)                   // the selection moved: scroll to it
 
     implicitHeight: col.implicitHeight
+    onSelChanged: { const it = sel < files.length ? fileRep.itemAt(sel) : pathBox; if (it) view.reveal(it) }
 
     function shortPath(p) { return home !== "" && p.indexOf(home + "/") === 0 ? "~" + p.slice(home.length) : p }
     function reset() {
@@ -150,6 +152,7 @@ Item {
             color: Theme.fgDim
         }
         Repeater {
+            id: fileRep
             model: view.choosingPath === "" ? view.files : []
             delegate: VpnRow {
                 required property var modelData
@@ -161,6 +164,7 @@ Item {
             }
         }
         Rectangle {
+            id: pathBox
             visible: view.choosingPath === ""
             Layout.fillWidth: true
             Layout.preferredHeight: 36

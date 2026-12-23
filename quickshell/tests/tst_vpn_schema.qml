@@ -5,7 +5,27 @@ import "../services/vpnSchema.js" as Schema
 // Pure-logic tests for services/vpnSchema.js (Network Center VPN forms).
 // Headless; no NetworkManager, no nm-vpn.
 TestCase {
+    id: suite
     name: "VpnSchema"
+
+    // The form draws its fields through a Repeater. Qt hands a delegate a copy
+    // of each field whose nested lists are no longer JS arrays, so showIf must
+    // also work on modelData, not only on the schema's own objects.
+    property var drawn: ({})
+    Repeater {
+        model: Schema.allFields("openvpn")
+        delegate: Item {
+            required property var modelData
+            Component.onCompleted: suite.drawn[modelData.key] = modelData
+        }
+    }
+    function test_showIf_works_on_fields_drawn_by_a_repeater() {
+        const v = { "connection-type": "password-tls" }
+        for (const key of ["username", "password", "ca", "cert", "key"])
+            verify(Schema.isShown(suite.drawn[key], v), key + " is shown for password and certificates")
+        verify(!Schema.isShown(suite.drawn["static-key"], v))
+        verify(!Schema.isShown(suite.drawn["username"], { "connection-type": "tls" }))
+    }
 
     function l2tpState() {
         return { type: "l2tp", uuid: "", name: "Office", values: Schema.defaults("l2tp"),

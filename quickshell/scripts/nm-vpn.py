@@ -7,12 +7,22 @@ Prints exactly one JSON line: {"ok": true, ...} or {"ok": false, "error": ...}.
 the profile's never-default setting untouched) and "data": {"username": ...}
 for non-secret values the connection needs. It answers
 {"ok": false, "need": [keys], "type": t} while secrets set to Ask, or a
-missing OpenVPN username, are missing. Secrets travel only on stdin and, when
-connecting, through nmcli's passwd-file on a pipe: never in argv, the
-environment or the output.
+missing OpenVPN username, are missing. An OpenVPN password login always asks
+for the username too, with the saved one in "values". When the VPN rejects the
+login, the same answer comes back with an "error". Secrets travel only on
+stdin and, when connecting, through nmcli's passwd-file on a pipe: never in
+argv, the environment or the output.
 Reads and writes go through libnm (PyGObject) over D-Bus; connecting runs
 `nmcli connection up uuid U passwd-file /dev/fd/N`, which makes nmcli a
 one-shot secret agent for that activation.
+nmcli gives the same password every time it is asked, and nm-openvpn asks
+again after each rejection, about once a second: `connect` stops at the first
+rejection (LibnmBackend.wait_up), so one typo is one failed login.
+
+An .ovpn may ask for compression its server doesn't use (UniFi exports
+`comp-lzo`). OpenVPN then connects but drops every packet, so `connect` checks
+such a profile once it is up, and turns compression off when the log proves
+the mismatch; {"ok": true, "note": ...} says so.
 
 Secret flags (NMSettingSecretFlags): 1 agent-owned, 2 not saved, 4 not
 required. Save writes 0 (4 when there is no value), Ask writes 2. Flags 1 or 2
@@ -20,11 +30,13 @@ read as "ask": with nm-applet gone nothing else can supply them.
 
 Test hooks (tests only): NM_VPN_FAKE_STATE=<json file> replaces libnm with a
 JSON-file backend; NM_VPN_NMCLI_BIN overrides nmcli; NM_VPN_CONNECT_WAIT
-overrides the 90 s activation wait.
+overrides the 90 s activation wait and NM_VPN_FRAMING_WAIT the 12 s
+compression check.
 
 Spec: quickshell/docs/superpowers/specs/2026-11-09-native-vpn-design.md
 """
 
+import ipaddress
 import json
 import os
 import re
@@ -45,11 +57,20 @@ WG_SECRETS = ("wireguard.private-key", "peer.preshared-key")
 WG_ASKABLE = ("wireguard.private-key",)
 NATIVE_KEEP = ("peer.count", "connection.interface-name")
 MAX_PASSWD_BYTES = 60000
+COMPRESSION_KEYS = ("comp-lzo", "compress")
+BAD_FRAMING_RE = re.compile(r"Bad (?:LZO|LZ4|compression stub).* header byte")
+LOGIN_REJECTED = "The VPN did not accept this login. Check it and try again."
+SAVED_LOGIN_REJECTED = "The VPN did not accept the saved login. Edit the profile to change it."
+COMPRESSION_OFF = "Turned compression off for this VPN: its server does not use it, so no traffic was getting through."
 KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:+-]*$")
 
 
 class Failure(Exception):
     """A problem to report as {"ok": false, "error": ...}."""
+
+
+class LoginRejected(Failure):
+    """The VPN asked for the login again after it was sent."""
 
 
 # ---------- pure logic (tests/test_nm_vpn.py) ----------
@@ -145,16 +166,47 @@ def ask_keys(rec):
     return sorted(keys)
 
 
-def username_needed(rec):
-    """True when an OpenVPN password profile has no username to send.
+def takes_username(rec):
+    """True for an OpenVPN profile that signs in with a username and password.
 
     nm-openvpn reads the username from vpn.data. A client .ovpn may name a
     credentials file for --auth-user-pass, but libnm's importer does not read
     that file, so the profile can arrive with the username empty.
     """
-    return (rec["type"] == OPENVPN
-            and rec["data"].get("connection-type") in OPENVPN_PASSWORD_MODES
-            and not (rec["data"].get(USERNAME) or "").strip())
+    return rec["type"] == OPENVPN and rec["data"].get("connection-type") in OPENVPN_PASSWORD_MODES
+
+
+def needed(rec, given, data):
+    """What to ask the user before connecting, in prompt order. A login is
+    asked for as a whole: the username comes along with a missing secret even
+    when one is saved, so a wrong one can be seen and corrected."""
+    missing = [k for k in ask_keys(rec) if not given.get(k)]
+    saved = (rec["data"].get(USERNAME) or "").strip()
+    if takes_username(rec) and not (data.get(USERNAME) or "").strip() and (missing or not saved):
+        return [USERNAME] + missing
+    return missing
+
+
+def prompt_for(rec, keys, error=""):
+    """The answer that makes the Network Center ask for `keys`."""
+    out = {"ok": False, "need": keys, "type": rec["type"]}
+    if USERNAME in keys and rec["data"].get(USERNAME):
+        out["values"] = {USERNAME: rec["data"][USERNAME]}
+    if error:
+        out["error"] = error
+    return out
+
+
+def framing_verdict(rx, lines):
+    """Whether an OpenVPN tunnel's compression matches its server's, from the
+    bytes received on it (None: the tunnel is gone) and nm-openvpn's log."""
+    if rx is None:
+        return "gone"
+    if rx > 0:
+        return "ok"
+    if not lines:
+        return "unknown"
+    return "mismatch" if any(BAD_FRAMING_RE.search(ln) for ln in lines) else "wait"
 
 
 def apply_request(rec, req):
@@ -271,11 +323,14 @@ def parse_edit(req, need_uuid):
 
 # ---------- connecting ----------
 
-def nmcli_up(uuid, payload, secrets):
+def nmcli_bin():
+    return os.environ.get("NM_VPN_NMCLI_BIN", "nmcli")
+
+
+def nmcli_up(backend, uuid, payload, secrets):
     """nmcli connection up, with payload (passwd-file lines) on a pipe."""
-    nmcli = os.environ.get("NM_VPN_NMCLI_BIN", "nmcli")
     wait = int(os.environ.get("NM_VPN_CONNECT_WAIT", "90"))
-    args = [nmcli, "--wait", str(wait), "connection", "up", "uuid", uuid]
+    args = [nmcli_bin(), "--wait", str(wait), "connection", "up", "uuid", uuid]
     if len(payload.encode()) > MAX_PASSWD_BYTES:
         raise Failure("Secrets are too long")
     read_end = None
@@ -287,17 +342,62 @@ def nmcli_up(uuid, payload, secrets):
         args += ["passwd-file", "/dev/fd/%d" % read_end]
         fds = (read_end,)
     try:
-        proc = subprocess.run(args, pass_fds=fds, capture_output=True, text=True, timeout=wait + 15)
+        proc = subprocess.Popen(args, pass_fds=fds, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     except FileNotFoundError:
         raise Failure("nmcli not found")
-    except subprocess.TimeoutExpired:
-        raise Failure("Timed out connecting")
     finally:
         if read_end is not None:
             os.close(read_end)
+    try:
+        outcome = backend.wait_up(uuid, proc, wait + 15)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        stdout, stderr = proc.communicate()
+    if outcome == "rejected":
+        raise LoginRejected(LOGIN_REJECTED)
+    if outcome == "timeout":
+        raise Failure("Timed out connecting")
     if proc.returncode != 0:
-        msg = nmcli_message(proc.stderr) or nmcli_message(proc.stdout) or "nmcli exited with code %d" % proc.returncode
+        msg = nmcli_message(stderr) or nmcli_message(stdout) or "nmcli exited with code %d" % proc.returncode
         raise Failure(scrub(msg, secrets))
+
+
+def nmcli_down(uuid):
+    subprocess.run([nmcli_bin(), "connection", "down", "uuid", uuid], capture_output=True, timeout=30)
+
+
+def check_framing(backend, uuid, since):
+    """framing_verdict() for a tunnel that has just come up. A mismatch shows
+    at the server's first keepalive, usually within 10 s; matching tunnels
+    answer the probe at once. libnm can take a moment to list a new tunnel, so
+    "gone" only counts after 2 s."""
+    started = time.monotonic()
+    deadline = started + int(os.environ.get("NM_VPN_FRAMING_WAIT", "12"))
+    while True:
+        verdict = framing_verdict(*backend.tunnel_evidence(uuid, since))
+        now = time.monotonic()
+        if now >= deadline or not (verdict == "wait" or (verdict == "gone" and now < started + 2)):
+            return verdict
+        time.sleep(0.5)
+
+
+def bring_up(backend, rec, payload, secrets):
+    """Connect. Returns a note for the user when the profile had to change."""
+    uuid = rec["uuid"]
+    since = int(time.time())
+    nmcli_up(backend, uuid, payload, secrets)
+    if rec["type"] != OPENVPN or not any(rec["data"].get(k) for k in COMPRESSION_KEYS):
+        return ""
+    verdict = check_framing(backend, uuid, since)
+    if verdict == "gone":
+        raise Failure("Disconnected")
+    if verdict != "mismatch":
+        return ""
+    nmcli_down(uuid)
+    backend.set_data(uuid, dict.fromkeys(COMPRESSION_KEYS))
+    nmcli_up(backend, uuid, payload, secrets)
+    return COMPRESSION_OFF
 
 
 # ---------- commands ----------
@@ -358,15 +458,9 @@ def cmd_connect(backend, req):
     mode = connect_mode(req)
     rec = backend.load(uuid)
     asked = ask_keys(rec)
-    missing = [k for k in asked if not given.get(k)]
-    need_user = username_needed(rec) and not (data.get(USERNAME) or "").strip()
-    if missing or need_user:
-        return {"ok": False, "need": ([USERNAME] if need_user else []) + missing, "type": rec["type"]}
-    # A username supplied here is the profile's first one. Saving it and
-    # activating in the same request must not race: the VPN plugin otherwise
-    # occasionally reads the profile before the username lands, rejects the
-    # empty username, and only a second manual connect works.
-    first_username = username_needed(rec) and bool((data.get(USERNAME) or "").strip())
+    keys = needed(rec, given, data)
+    if keys:
+        return prompt_for(rec, keys)
     if data:
         if rec["type"] != OPENVPN:
             raise Failure("cannot set data when connecting")
@@ -374,31 +468,27 @@ def cmd_connect(backend, req):
         if extra:
             raise Failure("cannot set %s when connecting" % ", ".join(extra))
         value = data[USERNAME].strip()
-        backend.set_data(uuid, USERNAME, value)
-        if backend.load(uuid)["data"].get(USERNAME) != value:
-            raise Failure("Could not save the VPN username")
+        if value and value != rec["data"].get(USERNAME):
+            backend.set_data(uuid, {USERNAME: value})
+            rec = backend.load(uuid)
+            if rec["data"].get(USERNAME) != value:
+                raise Failure("Could not save the VPN username")
     wanted = {k: given[k] for k in asked}
     old = backend.set_mode(uuid, mode == "split") if mode else None
     try:
-        started = time.monotonic()
-        try:
-            nmcli_up(uuid, passwd_lines(rec, wanted), list(wanted.values()))
-        except Failure:
-            # Only a first connect that saved a username gets one retry, and
-            # only after a quick failure (bad credentials/timeouts are not
-            # retried). The retry then sees the now-settled profile.
-            if not first_username or time.monotonic() - started > 20:
-                raise
-            time.sleep(0.5)                         # let NetworkManager finish tearing down the first attempt
-            nmcli_up(uuid, passwd_lines(rec, wanted), list(wanted.values()))
-    except Failure:
+        note = bring_up(backend, rec, passwd_lines(rec, wanted), list(wanted.values()))
+    except Failure as e:
         if old is not None:
             try:
                 backend.set_mode(uuid, old == "split")
             except Failure:
                 pass
-        raise
-    return {"ok": True}
+        if not isinstance(e, LoginRejected):
+            raise
+        if not wanted:
+            raise Failure(SAVED_LOGIN_REJECTED)
+        return prompt_for(rec, needed(rec, {}, {}), LOGIN_REJECTED)
+    return {"ok": True, "note": note} if note else {"ok": True}
 
 
 HANDLERS = {"types": cmd_types, "get": cmd_get, "add": cmd_add, "update": cmd_update,
@@ -470,10 +560,29 @@ class FakeBackend:
         self._write()
         return "split" if old else "full"
 
-    def set_data(self, uuid, key, value):
+    def set_data(self, uuid, items):
         rec = self.load(uuid)
-        rec["data"][key] = value
+        for key, value in items.items():
+            if value is None:
+                rec["data"].pop(key, None)
+            else:
+                rec["data"][key] = value
         self._store(rec)
+
+    def wait_up(self, uuid, proc, seconds):
+        try:
+            proc.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            return "timeout"
+        if self.state.get("login_rejections", 0) > 0:
+            self.state["login_rejections"] -= 1
+            self._write()
+            return "rejected"
+        return "done"
+
+    def tunnel_evidence(self, uuid, since):
+        rx, lines = (self.state.get("evidence") or [[1, []]])[0]
+        return rx, lines
 
     def import_file(self, type_name, path):
         src = self.state["imports"].get(os.path.basename(path))
@@ -780,17 +889,115 @@ class LibnmBackend:
                    lambda src, res: src.commit_changes_finish(res))
         return "split" if old else "full"
 
-    def set_data(self, uuid, key, value):
-        """Change one vpn.data item without touching the stored secrets."""
+    def set_data(self, uuid, items):
+        """Set (or, for None, remove) vpn.data items without touching the
+        stored secrets."""
         rc = self._remote(uuid)
         conn = self.NM.SimpleConnection.new_clone(rc)
         s = conn.get_setting_vpn()
         if s is None:
             raise Failure("%s is not a VPN" % rc.get_id())
-        s.add_data_item(key, value)
+        for key, value in items.items():
+            if value is None:
+                s.remove_data_item(key)
+            else:
+                s.add_data_item(key, value)
         rc.replace_settings_from_connection(conn)
         self._call(lambda cb: rc.commit_changes_async(True, None, cb, None),
                    lambda src, res: src.commit_changes_finish(res))
+
+    def wait_up(self, uuid, proc, seconds):
+        """Wait for nmcli to finish activating `uuid`: "done", "timeout", or
+        "rejected" when the VPN turned the login down.
+
+        NetworkManager reports a rejection only by asking for the secrets
+        again: the VPN goes back from CONNECT to NEED_AUTH. nmcli would answer
+        with the same password, so stop it and the activation right there."""
+        NM, GLib = self.NM, self.GLib
+        loop = GLib.MainLoop()
+        found = {"outcome": "timeout", "sent": False, "active": None}
+        handlers = []
+
+        def finish(outcome):
+            found["outcome"] = outcome
+            loop.quit()
+
+        def on_state(active, state, _reason):
+            if state == NM.VpnConnectionState.CONNECT:
+                found["sent"] = True
+            elif state == NM.VpnConnectionState.NEED_AUTH and found["sent"]:
+                proc.kill()
+                found["active"] = active
+                finish("rejected")
+
+        def watch(_client, active):
+            if active.get_uuid() == uuid and isinstance(active, NM.VpnConnection):
+                handlers.append((active, active.connect("vpn-state-changed", on_state)))
+
+        def poll():
+            if proc.poll() is not None:
+                finish("done")
+            return True
+
+        def expire():
+            loop.quit()
+            return True
+
+        handlers.append((self.client, self.client.connect("active-connection-added", watch)))
+        for active in self.client.get_active_connections():
+            watch(self.client, active)
+        timers = [GLib.timeout_add(100, poll), GLib.timeout_add_seconds(seconds, expire)]
+        try:
+            loop.run()
+        finally:
+            for t in timers:
+                GLib.source_remove(t)
+            for obj, handler in handlers:
+                obj.disconnect(handler)
+        if found["active"] is not None:
+            try:
+                self._call(lambda cb: self.client.deactivate_connection_async(found["active"], None, cb, None),
+                           lambda src, res: src.deactivate_connection_finish(res))
+            except Failure:
+                pass                                # already gone: the activation failed on its own
+        return found["outcome"]
+
+    def tunnel_evidence(self, uuid, since):
+        """(bytes received on the tunnel, or None when it is gone; nm-openvpn's
+        log lines since then). Also pokes the VPN gateway, so that a working
+        tunnel has something to receive."""
+        context = self.GLib.MainContext.default()
+        while context.iteration(False):             # let libnm catch up with NetworkManager
+            pass
+        active = next((a for a in self.client.get_active_connections() if a.get_uuid() == uuid), None)
+        config = active.get_ip4_config() if active is not None else None
+        addresses = config.get_addresses() if config is not None else []
+        if not addresses:
+            return None, []
+        own = addresses[0].get_address()
+        rx = 0
+        for dev in self.client.get_devices():
+            ip4 = dev.get_ip4_config()
+            if ip4 is not None and own in [a.get_address() for a in ip4.get_addresses()]:
+                try:
+                    with open("/sys/class/net/%s/statistics/rx_bytes" % dev.get_iface()) as f:
+                        rx = int(f.read())
+                except (OSError, ValueError):
+                    pass
+        network = ipaddress.ip_network("%s/%d" % (own, addresses[0].get_prefix()), strict=False)
+        gateway = config.get_gateway() or str(next(iter(network.hosts()), own))
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.setblocking(False)
+                probe.sendto(b"", (gateway, 9))     # discard port: any answer at all will do
+        except OSError:
+            pass
+        try:
+            log = subprocess.run(["journalctl", "--no-pager", "--quiet", "-o", "cat", "-t", "nm-openvpn", "--since", "@%d" % since],
+                                 capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            log = ""
+        return rx, log.splitlines()
 
     def import_file(self, type_name, path):
         NM, GLib = self.NM, self.GLib

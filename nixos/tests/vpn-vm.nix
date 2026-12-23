@@ -1,10 +1,75 @@
 # NixOS VM test for nm-vpn against a real NetworkManager with the repo's VPN
 # plugins (spec §14): libnm round-trips for every type, import, Save/Ask
 # flags, passwd-file through a pipe, and charon-nm beside services.strongswan.
+# `laptop` signs in to real OpenVPN servers on `gw`: one like UniFi's, whose
+# exported .ovpn asks for LZO compression the server doesn't use, and one that
+# does use it.
 # Run by nixos/tests/test-vpn-vm.sh (needs KVM). Every value is a dummy.
 { pkgs, plugins, strongswanConf }:
 let
   nm-vpn = import ../../quickshell/scripts/nm-vpn.nix { inherit pkgs; };
+
+  # Throwaway keys for the OpenVPN sign-in tests, made at build time.
+  pki = pkgs.runCommand "vpn-test-pki" { nativeBuildInputs = [ pkgs.openssl pkgs.openvpn ]; } ''
+    mkdir -p $out; cd $out
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 36500 -subj /CN=testca
+    issue() {
+      openssl req -newkey rsa:2048 -nodes -keyout $1.key -out $1.csr -subj /CN=$1
+      printf 'extendedKeyUsage=%s\nkeyUsage=digitalSignature,keyEncipherment\n' "$2" > $1.ext
+      openssl x509 -req -in $1.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out $1.crt -days 36500 -extfile $1.ext
+    }
+    issue server serverAuth
+    issue client clientAuth
+    openvpn --genkey secret ta.key
+  '';
+  checkLogin = pkgs.writeShellScript "check-login" ''
+    echo "$username" >> /tmp/logins
+    [ "$username" = alice ] && [ "$password" = dummy-right ]
+  '';
+  serverConf = port: subnet: extra: ''
+    dev tun
+    proto tcp-server
+    port ${toString port}
+    server ${subnet} 255.255.255.0
+    topology subnet
+    keepalive 10 60
+    dh none
+    ca ${pki}/ca.crt
+    cert ${pki}/server.crt
+    key ${pki}/server.key
+    tls-auth ${pki}/ta.key 0
+    auth SHA1
+    script-security 3
+    auth-user-pass-verify ${checkLogin} via-env
+    disable-dco
+    ${extra}
+  '';
+  # The directives a UniFi gateway exports.
+  clientOvpn = port: pkgs.runCommand "client.ovpn" { } ''
+    cat > $out <<EOF
+    client
+    dev tun
+    proto tcp
+    remote 192.168.1.1 ${toString port}
+    resolv-retry infinite
+    nobind
+    user nobody
+    group nogroup
+    persist-key
+    persist-tun
+    auth-user-pass
+    remote-cert-tls server
+    cipher AES-256-CBC
+    comp-lzo
+    verb 3
+    auth SHA1
+    key-direction 1
+    reneg-sec 0
+    redirect-gateway def1
+    EOF
+    block() { echo "<$1>"; cat "$2"; echo "</$1>"; }
+    { block ca ${pki}/ca.crt; block tls-auth ${pki}/ta.key; block cert ${pki}/client.crt; block key ${pki}/client.key; } >> $out
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "nm-vpn";
@@ -27,12 +92,36 @@ pkgs.testers.runNixOSTest {
     # The OpenVPN importer refuses a file without --ca; the path is only stored.
     environment.etc."vpn-test/ca.crt".text = "dummy CA, never used\n";
   };
+  nodes.gw = { ... }: {
+    networking.firewall.enable = false;
+    services.openvpn.servers.plain.config = serverConf 1194 "10.77.0.0" "";
+    services.openvpn.servers.lzo.config = serverConf 1195 "10.78.0.0" "comp-lzo adaptive";
+  };
+  nodes.laptop = { lib, ... }: {
+    networking.networkmanager.enable = true;
+    networking.networkmanager.plugins = plugins;
+    # NetworkManager routes the VPN server through its primary connection, so
+    # it must own the interface shared with gw.
+    networking.networkmanager.unmanaged = [ "eth0" ];
+    networking.interfaces.eth1.ipv4.addresses = lib.mkForce [ ];
+    networking.interfaces.eth1.ipv6.addresses = lib.mkForce [ ];
+    networking.networkmanager.ensureProfiles.profiles.lan = {
+      connection = { id = "lan"; type = "ethernet"; interface-name = "eth1"; };
+      ipv4 = { method = "manual"; address1 = "192.168.1.200/24,192.168.1.1"; };
+      ipv6.method = "disabled";
+    };
+    # wheel, like the real user: it may read nm-openvpn's log
+    users.users.alice = { isNormalUser = true; extraGroups = [ "networkmanager" "wheel" ]; };
+    environment.systemPackages = [ nm-vpn ];
+    environment.etc."vpn-test/plain.ovpn".source = clientOvpn 1194;
+    environment.etc."vpn-test/lzo.ovpn".source = clientOvpn 1195;
+  };
   testScript = ''
-    import json, shlex
+    import json, shlex, time
 
-    def vpn(cmd, req, env=""):
-        line = "printf %s " + shlex.quote(json.dumps(req)) + " | su alice -s /bin/sh -c " + shlex.quote(env + " nm-vpn " + cmd)
-        out = machine.succeed(line)
+    def vpn(cmd, req, env="", node=None):
+        line = "printf %s " + shlex.quote(json.dumps(req)) + " | su - alice -s /bin/sh -c " + shlex.quote(env + " nm-vpn " + cmd)
+        out = (node or machine).succeed(line)
         lines = [l for l in out.splitlines() if l.strip()]
         assert len(lines) == 1, out
         return json.loads(lines[0])
@@ -116,7 +205,7 @@ pkgs.testers.runNixOSTest {
         # It never reads the .ovpn's auth-user-pass file, so it also asks for the username.
         r = vpn("connect", {"uuid": uuid})
         assert r == {"ok": False, "need": ["username", "password"], "type": "openvpn"}, r
-        # a connect-time username is stored on the profile; later connects ask only for the password
+        # a connect-time username is stored on the profile; later connects offer it again
         r = vpn("connect", {"uuid": uuid, "data": {"username": "alice"}, "secrets": {"password": "dummy-ovpn"}},
                 env=f"NM_VPN_NMCLI_BIN={true_bin}")
         assert r == {"ok": True}, r
@@ -124,7 +213,7 @@ pkgs.testers.runNixOSTest {
         assert p["data"].get("username") == "alice", p
         assert "dummy-ovpn" not in json.dumps(p), p
         r = vpn("connect", {"uuid": uuid})
-        assert r == {"ok": False, "need": ["password"], "type": "openvpn"}, r
+        assert r == {"ok": False, "need": ["username", "password"], "values": {"username": "alice"}, "type": "openvpn"}, r
         # a profile with no stored secrets can still be edited (secrets read as empty)
         ok(vpn("update", {"uuid": uuid, "type": "openvpn", "name": "office-renamed", "secrets": {}, "native": {}, "user": {},
                           "data": {k: v for k, v in p["data"].items() if not k.endswith("-flags")}}))
@@ -166,7 +255,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("connect: the need handshake, then secrets through a passwd-file pipe"):
         r = vpn("connect", {"uuid": ovpn})
-        assert r == {"ok": False, "need": ["password"], "type": "openvpn"}, r
+        assert r == {"ok": False, "need": ["username", "password"], "values": {"username": "alice"}, "type": "openvpn"}, r
         plain = machine.fail(f"su alice -s /bin/sh -c 'nmcli --wait 15 connection up uuid {ovpn}' 2>&1")
         piped = machine.fail("su alice -s /run/current-system/sw/bin/bash -c " + shlex.quote(
             f"nmcli --wait 15 connection up uuid {ovpn} passwd-file <(printf 'vpn.secrets.password:dummy\\n')") + " 2>&1")
@@ -214,5 +303,63 @@ pkgs.testers.runNixOSTest {
         print("VM FINDING nm-vpn connect strongswan: " + json.dumps(r))
         assert r["ok"] is False and "secrets" not in r["error"].lower(), r
         assert "dummy-sw-secret" not in json.dumps(r), r
+
+    def sign_in(uuid, password, **more):
+        started = time.monotonic()
+        r = vpn("connect", dict({"uuid": uuid, "mode": "split", "data": {"username": "alice"}, "secrets": {"password": password}}, **more), node=laptop)
+        print("VM FINDING sign-in: %s in %.1f s" % (json.dumps(r), time.monotonic() - started))
+        return r
+
+    def imported(name):
+        return ok(vpn("import", {"type": "openvpn", "path": f"/etc/vpn-test/{name}.ovpn"}, node=laptop))["uuid"]
+
+    def comp_lzo(uuid):
+        return vpn("get", {"uuid": uuid}, node=laptop)["profile"]["data"].get("comp-lzo")
+
+    gw.wait_for_open_port(1194)
+    gw.wait_for_open_port(1195)
+    laptop.wait_for_unit("NetworkManager.service")
+    laptop.wait_until_succeeds("ping -c1 -W1 192.168.1.1")
+
+    with subtest("a rejected login stops at once and asks again"):
+        plain = imported("plain")
+        assert comp_lzo(plain) == "adaptive"
+        gw.succeed("rm -f /tmp/logins")
+        r = sign_in(plain, "dummy-wrong")
+        assert r["ok"] is False and r["need"] == ["username", "password"] and r["values"] == {"username": "alice"}, r
+        assert "did not accept this login" in r["error"] and "dummy-wrong" not in json.dumps(r), r
+        time.sleep(3)
+        logins = int(gw.succeed("wc -l < /tmp/logins"))
+        print(f"VM FINDING logins the server saw for one wrong password: {logins}")
+        assert logins <= 2, logins
+        assert "vpn" not in laptop.succeed("nmcli -t -f TYPE connection show --active")
+
+    with subtest("compression the server doesn't use is turned off, and traffic flows"):
+        r = sign_in(plain, "dummy-right")
+        assert r["ok"] is True and "compression" in r["note"], r
+        assert comp_lzo(plain) is None
+        laptop.succeed("ping -c3 -W2 10.77.0.1")
+        laptop.succeed(f"nmcli connection down uuid {plain}")
+        assert sign_in(plain, "dummy-right") == {"ok": True}
+        laptop.succeed("ping -c3 -W2 10.77.0.1", f"nmcli connection down uuid {plain}")
+
+    with subtest("compression the server uses is kept"):
+        lzo = imported("lzo")
+        assert sign_in(lzo, "dummy-right") == {"ok": True}
+        assert comp_lzo(lzo) == "adaptive"
+        laptop.succeed("ping -c3 -W2 10.78.0.1", f"nmcli connection down uuid {lzo}")
+
+    with subtest("a fresh import connects on the first try with the username typed at connect time"):
+        for _ in range(5):
+            uuid = imported("lzo")
+            assert sign_in(uuid, "dummy-right") == {"ok": True}
+            laptop.succeed(f"nmcli connection down uuid {uuid}", f"nmcli connection delete uuid {uuid}")
+
+    with subtest("disconnecting while the compression check runs is not undone"):
+        uuid = imported("plain")
+        laptop.succeed(f"(sleep 5; nmcli connection down uuid {uuid}) >/dev/null 2>&1 &")
+        r = sign_in(uuid, "dummy-right")
+        assert r == {"ok": False, "error": "Disconnected"}, r
+        assert "vpn" not in laptop.succeed("nmcli -t -f TYPE connection show --active")
   '';
 }

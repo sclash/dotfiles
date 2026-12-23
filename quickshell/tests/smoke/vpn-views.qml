@@ -25,6 +25,7 @@ ShellRoot {
     property bool fvSaved: false
     property bool loaded: false
     property bool chained: false
+    property bool queued: false
     property var nc: null
     property var ncFields: []
 
@@ -93,18 +94,38 @@ ShellRoot {
             NetworkService.vpnActive = true
             NetworkService.vpnName = "Office"
             NetworkService.vpnActiveNames = ["Office", "Home WG"]
+            NetworkService.vpnActiveUuids = ["uuid-l2tp", "uuid-wg"]
             check("service: every active VPN is tracked",
-                  NetworkService.vpnIsActive("Office") && NetworkService.vpnIsActive("Home WG")
-                  && !NetworkService.vpnIsActive("Work"))
+                  NetworkService.vpnIsActive("uuid-l2tp") && NetworkService.vpnIsActive("uuid-wg")
+                  && !NetworkService.vpnIsActive("uuid-openvpn"))
             check("service: several active VPNs are summarized",
                   NetworkService.vpnActiveLabel === "Office +1" && NetworkService.vpnActiveSummary === "Office, Home WG",
                   NetworkService.vpnActiveLabel + " / " + NetworkService.vpnActiveSummary)
             NetworkService.vpnActive = false
             NetworkService.vpnName = ""
             NetworkService.vpnActiveNames = []
+            NetworkService.vpnActiveUuids = []
+            NetworkService.vpnConnect("uuid-poll", {})
+        },
+        function () {
+            check("service: a VPN that is still signing in is not active",
+                  !NetworkService.vpnIsActive("uuid-l2tp") && NetworkService.vpnIsConnecting("uuid-l2tp"),
+                  JSON.stringify(NetworkService.vpnActivatingUuids))
+            check("service: a colon in the name survives the poll",
+                  NetworkService.vpnIsActive("uuid-wg") && NetworkService.vpnActiveLabel === "Home: WG", NetworkService.vpnActiveLabel)
+            check("service: a connect's note is kept for the user", NetworkService.vpnNote === "smoke note", NetworkService.vpnNote)
+            NetworkService.vpnConnect("uuid-poll-off", {})
+        },
+        function () {
+            check("service: nothing is active after the last one stops",
+                  !NetworkService.vpnActive && NetworkService.vpnActiveUuids.length === 0 && NetworkService.vpnActivatingUuids.length === 0)
+            let first = null, second = null
+            NetworkService.vpnLoad("uuid-l2tp", r => first = r.ok)
+            NetworkService.vpnLoad("uuid-openvpn", r => { second = r.ok; shell.queued = first === true && second === true })
             NetworkService.refreshImportCandidates()
         },
         function () {
+            check("service: a second request waits instead of failing as busy", shell.queued)
             const c = NetworkService.importCandidates
             check("service: import candidates found",
                   c.some(p => p.endsWith("/Downloads/office.ovpn")) && c.some(p => p.endsWith("/Downloads/wg0.conf")), JSON.stringify(c))
@@ -172,7 +193,7 @@ ShellRoot {
             const f = shell.findFields(sp, [])
             check("prompt: one masked field per Ask secret", sp.visible && f.length === 1 && f[0].input.echoMode === TextInput.Password,
                   "visible=" + sp.visible + " fields=" + f.length)
-            check("prompt: labelled from the schema", f.length === 1 && f[0].placeholder === "Pre-shared key", f.length ? f[0].placeholder : "")
+            check("prompt: labelled from the schema", f.length === 1 && f[0].label === "Pre-shared key", f.length ? f[0].label : "")
             if (f.length === 1) {
                 f[0].text = "smoke-secret-2"
                 sp.submit()
@@ -202,7 +223,7 @@ ShellRoot {
                   && f[1].input.echoMode === TextInput.Password,
                   "visible=" + sp.visible + " fields=" + f.length)
             check("prompt: username label comes from the schema",
-                  f.length === 2 && f[0].placeholder === "Username", f.length ? f[0].placeholder : "")
+                  f.length === 2 && f[0].label === "Username", f.length ? f[0].label : "")
             check("prompt: visible before confirming", sp.visible)
             NetworkService.connecting = true
             check("prompt: boxes disappear while connecting", !sp.visible)
@@ -210,6 +231,23 @@ ShellRoot {
             check("prompt: a second need brings the boxes back", sp.visible)
             if (f.length === 2) {
                 f[0].text = "alice"
+                f[1].text = ""
+                sp.submit()
+                check("prompt: an empty password is not sent", sp.visible && !NetworkService.connecting && f[0].text === "alice")
+                f[1].text = "smoke-wrong"
+                sp.submit()
+            }
+        },
+        function () {
+            const sp = shell.sp2
+            if (!sp) return
+            const f = shell.findFields(sp, [])
+            sp.start()
+            check("prompt: a rejected login asks again and says why", sp.visible && NetworkService.vpnNeedError === "smoke rejection",
+                  NetworkService.vpnNeedError)
+            check("prompt: the username is kept, the password is not",
+                  f.length === 2 && f[0].text === "alice" && f[1].text === "", f.length ? f[0].text : "")
+            if (f.length === 2) {
                 f[1].text = "smoke-password"
                 sp.submit()
                 check("prompt: username fields clear after submit", f[0].text === "" && f[1].text === "")
@@ -280,6 +318,17 @@ ShellRoot {
             f.stopFor("gateway").edited("g.example.com")
             f.save()
             check("form: a reused form saves a new name", f.formError === "" && f.busy, f.formError)
+            f.destroy()
+        },
+        function () {
+            const f = shell.make("VpnFormView.qml")
+            if (!f) return
+            f.startAdd("openvpn")
+            f.stopFor("connection-type").edited("password-tls")
+            const stops = ["username", "password", "ca", "cert", "key"]
+            check("form: OpenVPN draws the username, password and certificate boxes",
+                  stops.every(k => f.stopFor(k) && f.stopFor(k).visible),
+                  stops.map(k => k + "=" + (f.stopFor(k) && f.stopFor(k).visible)).join(" "))
             f.destroy()
         },
         function () {
@@ -409,12 +458,14 @@ ShellRoot {
             NetworkService.vpnActive = true
             NetworkService.vpnName = "Office"
             NetworkService.vpnActiveNames = ["Office"]
+            NetworkService.vpnActiveUuids = ["uuid-l2tp"]
             nc.selIndex = vpnIdx
             nc.activate()
             check("network: an active VPN disconnects without the prompt", !nc.modePromptOpen)
             NetworkService.vpnActive = false
             NetworkService.vpnName = ""
             NetworkService.vpnActiveNames = []
+            NetworkService.vpnActiveUuids = []
             NetworkService.helperAvailable = false
             nc.activate()
             check("network: without nm-vpn the prompt is skipped", !nc.modePromptOpen)

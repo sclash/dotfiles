@@ -102,7 +102,10 @@ function isShown(field, values) {
     for (const k in field.showIf) {
         const want = field.showIf[k]
         const have = values[k] === undefined ? "" : values[k]
-        if (Array.isArray(want) ? want.indexOf(have) === -1 : have !== want) return false
+        // Not Array.isArray: in a Repeater's modelData the list is a Qt
+        // sequence, for which that is false, and every such field was hidden.
+        const isList = want !== null && typeof want === "object"
+        if (isList ? want.indexOf(have) === -1 : have !== want) return false
     }
     return true
 }

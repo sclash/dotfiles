@@ -1,5 +1,5 @@
 # nm-vpn: VPN profiles for the Quickshell Network Center (NetworkService.qml).
-# Python + PyGObject, wrapped so libnm's typelib and nmcli are found.
+# Python + PyGObject, wrapped so libnm's typelib, nmcli and journalctl are found.
 # Tested by quickshell/tests/test-nm-vpn.sh and nixos/tests/test-vpn-vm.sh.
 { pkgs }:
 let
@@ -15,5 +15,5 @@ pkgs.runCommand "nm-vpn" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
   makeWrapper ${python}/bin/python3 $out/bin/nm-vpn \
     --add-flags $out/libexec/nm-vpn.py \
     --prefix GI_TYPELIB_PATH : ${typelibs} \
-    --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.networkmanager ]}
+    --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.networkmanager pkgs.systemd ]}
 ''

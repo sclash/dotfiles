@@ -93,7 +93,9 @@ Item {
     function focusFirst() {
         if (view.needsUsername()) {
             const s = view.stopFor("username")
-            if (s) { s.focusInput(); return }
+            // A hidden box would still take the keys. Ask the rule, not
+            // `visible`, which is false for every stop until the view slides in.
+            if (s && Schema.isShown(s.field, view.values)) { s.focusInput(); return }
         }
         nameStop.focusInput()
     }
