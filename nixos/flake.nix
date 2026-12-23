@@ -72,11 +72,6 @@
       flake = false;
     };
 
-    opencode-src = {
-      url = "github:anomalyco/opencode/v1.18.31";
-      flake = false;
-    };
-
     rex = {
       url = "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz";
     };
@@ -189,18 +184,6 @@
                   };
                 }
               );
-              # opencode = prev.opencode.overrideAttrs (finalAttrs: prevAttrs: {
-              #   version =
-              #     (builtins.fromJSON (
-              #       builtins.readFile "${inputs.opencode-src}/packages/opencode/package.json"
-              #     )).version;
-              #   src = inputs.opencode-src;
-              #   passthru = prevAttrs.passthru // {
-              #     node_modules = prevAttrs.passthru.node_modules.overrideAttrs (old: {
-              #       outputHash = "sha256-3BXy+zxgav8IZCBtMS3cUZc3Vq/1WPQ8msGriwxUXmw=";
-              #     });
-              #   };
-              # });
             })
           ];
         };
