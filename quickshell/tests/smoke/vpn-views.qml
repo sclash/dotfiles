@@ -62,6 +62,15 @@ ShellRoot {
         return null
     }
 
+    function findWith(item, prop) {
+        if (item[prop] !== undefined) return item
+        for (let i = 0; i < item.children.length; i++) {
+            const hit = findWith(item.children[i], prop)
+            if (hit) return hit
+        }
+        return null
+    }
+
     property var steps: [
         function () {
             check("service: nm-vpn found on PATH", NetworkService.helperAvailable)
@@ -476,7 +485,34 @@ ShellRoot {
             check("network: a secret prompt closes the form views", nc.top === "home" && nc.stack.length === 0, JSON.stringify(nc.stack) + " need=" + JSON.stringify(NetworkService.vpnNeed) + " open=" + nc.isOpen)
             check("network: typed form secrets are cleared when the prompt takes over",
                   shell.ncFields.every(f => f.text !== "typed-secret"))   // a cleared field is "", a rebuilt one is gone
-            nc.close()
+            // Questions and errors are pinned below the scrolling content: at
+            // the end of a long form nobody would see them.
+            nc.resetVpnViews()
+            nc.openForm("openvpn")
+            const form = shell.findWith(nc.contentItem, "visibleKeys")
+            const notice = shell.findByName(nc.contentItem, "notice")
+            check("network: the notice bar exists", notice !== null && form !== null)
+            if (!notice || !form) { nc.close(); nc.destroy(); return }
+            let scrolls = false
+            for (let p = notice.parent; p; p = p.parent) if (p.contentY !== undefined) scrolls = true
+            check("network: the notice bar does not scroll with the form", !scrolls)
+            check("network: no notice without a question or an error", !notice.visible)
+            form.save()
+            check("network: a Save error shows in the notice bar", notice.visible && nc.problem === "Name is required", nc.problem)
+            form.stopFor("name").edited("Smoke")
+            check("network: editing clears the error", !notice.visible)
+            shell.key(form, Qt.Key_Escape)
+            check("network: Esc with changes asks in the notice bar", notice.visible && nc.question === "Discard changes?", nc.question)
+            nc.answer(false)
+            check("network: No keeps the form and what was typed", nc.top === "form" && nc.question === "" && form.name === "Smoke")
+            shell.key(form, Qt.Key_Q)
+            check("network: q in a changed form asks first", nc.isOpen && nc.question === "Discard changes?")
+            nc.answer(true)
+            check("network: Yes after q closes the launcher", !nc.isOpen && form.name === "")
+            nc.open()
+            nc.openForm("openvpn")
+            shell.key(form, Qt.Key_Q)
+            check("network: q in an untouched form closes at once", !nc.isOpen)
             nc.destroy()
         },
         // --- view checks are added below by later tasks ---

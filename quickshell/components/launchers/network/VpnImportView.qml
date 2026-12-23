@@ -18,7 +18,7 @@ Item {
     property string choosingPath: ""          // non-empty: asking which type this file is
     property int typeSel: 0
     property bool busy: false
-    property string message: ""
+    property string message: ""               // an error; the launcher shows it
     readonly property string home: Quickshell.env("HOME") || ""
     readonly property var files: {
         const q = view.filter.trim().toLowerCase()
@@ -194,11 +194,11 @@ Item {
         }
 
         Text {
-            visible: view.message !== "" || view.busy
-            text: view.busy ? "Importing…" : Icons.warning + " " + view.message
+            visible: view.busy
+            text: "Importing…"
             font.family: Theme.fontFamily
             font.pixelSize: 11
-            color: view.busy ? Theme.fgMuted : Theme.critical
+            color: Theme.fgMuted
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }

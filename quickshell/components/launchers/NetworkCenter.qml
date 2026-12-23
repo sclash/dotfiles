@@ -112,6 +112,17 @@ WlrLayershell {
         else if (NetworkService.vpnIsActive(v.uuid)) NetworkService.vpnDisconnect(v.uuid)
     }
 
+    // A question or an error goes in a bar pinned to the card's bottom edge
+    // (notice), never in the scrolling content, where it could be out of view.
+    readonly property string question: top === "form" ? formView.confirmText : (top === "home" ? confirmText : "")
+    readonly property string problem: top === "form" ? formView.formError : top === "import" ? importView.message
+        : (top === "home" ? NetworkService.lastError : "")
+    function answer(yes) {
+        if (top === "form") formView.answer(yes)
+        else if (yes) confirmYes()
+        else { confirmText = ""; pendingAction = null }
+    }
+
     // Tab can reach a field below the fold: keep the focused one in view.
     readonly property Item focusedItem: viewHost.Window.activeFocusItem
     onFocusedItemChanged: {
@@ -143,7 +154,9 @@ WlrLayershell {
     Rectangle {
         id: card
         width: 620
-        readonly property real fullHeight: Math.min(640, mainCol.implicitHeight + Theme.padL*2)   // where the animation ends
+        readonly property real noticeSpace: notice.visible ? notice.height + Theme.gapM : 0
+        readonly property real fullHeight: Math.min(640, mainCol.implicitHeight + Theme.padL*2 + noticeSpace)   // where the animation ends
+        onNoticeSpaceChanged: Qt.callLater(root.revealAnchor)
         height: fullHeight
         Behavior on height { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
         anchors.centerIn: parent
@@ -157,6 +170,7 @@ WlrLayershell {
             id: scrollView
             anchors.fill: parent
             anchors.margins: Theme.padL
+            anchors.bottomMargin: Theme.padL + card.noticeSpace
             clip: true
             contentWidth: width
             contentHeight: mainCol.implicitHeight
@@ -427,7 +441,7 @@ WlrLayershell {
                             Text { anchors.centerIn: parent; text: "Connect"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.fg }
                             MouseArea { anchors.fill: parent; onClicked: NetworkService.connectKnown(modelData.uuid) }
                         }
-                        Text { text: "Forget"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.critical; MouseArea { anchors.fill: parent; onClicked: { root.pendingAction = {type:"forget", name:modelData.name, uuid:modelData.uuid}; root.confirmText = "Forget \"" + modelData.name + "\"?  y / n" } } }
+                        Text { text: "Forget"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.critical; MouseArea { anchors.fill: parent; onClicked: { root.pendingAction = {type:"forget", name:modelData.name, uuid:modelData.uuid}; root.confirmText = "Forget \"" + modelData.name + "\"?" } } }
                     }
                 }
             }
@@ -638,15 +652,6 @@ WlrLayershell {
                 }
             }
             Text {
-                visible: NetworkService.lastError !== ""
-                text: Icons.warning + " " + NetworkService.lastError
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                color: Theme.critical
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-            }
-            Text {
                 visible: NetworkService.vpnNote !== "" && root.view === "vpn"
                 text: NetworkService.vpnNote
                 font.family: Theme.fontFamily
@@ -657,7 +662,6 @@ WlrLayershell {
             }
             Text {
                 text: {
-                    if (confirmText) return confirmText
                     if (NetworkService.vpnConnectingUuid !== "" && root.view === "vpn") return "Connecting… · d cancel"
                     if (NetworkService.busy) return "Working…"
                     if (root.view === "vpn") return "j/k · Enter connect · d disconnect · e edit · x delete · /nearby /known · Esc back"
@@ -665,7 +669,7 @@ WlrLayershell {
                 }
                 font.family: Theme.fontFamily
                 font.pixelSize: 10
-                color: confirmText ? Theme.critical : (NetworkService.busy ? Theme.fgMuted : Theme.fgDim)
+                color: NetworkService.busy ? Theme.fgMuted : Theme.fgDim
                 Layout.alignment: Qt.AlignHCenter
             }
             }   // homeCol
@@ -690,6 +694,7 @@ WlrLayershell {
                         width: parent.width
                         onSaved: root.formSaved()
                         onBack: root.popView()
+                        onQuit: root.close()
                         onRefocus: viewHost.forceActiveFocus()
                     }
                 }
@@ -708,16 +713,56 @@ WlrLayershell {
             }   // viewHost
         }
         }
+        // While a question is open, clicks on what is behind it do nothing.
+        MouseArea { anchors.fill: parent; visible: root.question !== "" }
+        Rectangle {
+            id: notice
+            objectName: "notice"
+            visible: root.question !== "" || root.problem !== ""
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.padL }
+            height: noticeRow.implicitHeight + Theme.padM*2
+            radius: Theme.roundingItem
+            color: Theme.bgActive
+            border.width: 1
+            border.color: root.question !== "" ? Theme.borderSelected : Theme.border
+            RowLayout {
+                id: noticeRow
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.padM }
+                spacing: Theme.gapM
+                Text {
+                    text: root.question !== "" ? root.question : Icons.warning + " " + root.problem
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    color: Theme.critical
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                Repeater {
+                    model: root.question !== "" ? [true, false] : []
+                    delegate: Rectangle {
+                        required property bool modelData
+                        implicitWidth: answerText.implicitWidth + Theme.padM*2
+                        implicitHeight: 28
+                        radius: Theme.roundingItem
+                        color: answerMouse.containsMouse ? Theme.bgHover : "transparent"
+                        border.width: 1
+                        border.color: Theme.border
+                        Text { id: answerText; anchors.centerIn: parent; text: modelData ? "y · Yes" : "n · No"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.fg }
+                        MouseArea { id: answerMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.answer(modelData) }
+                    }
+                }
+            }
+        }
         Keys.onPressed: (e)=>{
             // A y/n question takes every key: Enter must not connect the VPN
             // it asks about deleting.
             if (confirmText !== "") {
-                if(e.key===Qt.Key_Y) confirmYes()
-                else if(e.key===Qt.Key_N || e.key===Qt.Key_Escape) { confirmText=""; pendingAction=null }
+                if(e.key===Qt.Key_Y) answer(true)
+                else if(e.key===Qt.Key_N || e.key===Qt.Key_Escape) answer(false)
                 e.accepted=true
                 return
             }
-            // Not in the form: q on a button or toggle would drop what was typed.
+            // The form handles q itself: it asks before dropping what was typed.
             if(e.key===Qt.Key_Q && root.top !== "form") { root.close(); e.accepted=true; return }
             if (root.top !== "home") { root.currentView().handleKey(e); return }
             if(e.key===Qt.Key_Escape) {
@@ -756,13 +801,13 @@ WlrLayershell {
         if(!it) return
         if(it.kind==="known") {
             const n = filteredKnown[it.idx]
-            if(n) { pendingAction = {type:"forget", name:n.name, uuid:n.uuid}; confirmText = "Forget \"" + n.name + "\"?  y / n" }
+            if(n) { pendingAction = {type:"forget", name:n.name, uuid:n.uuid}; confirmText = "Forget \"" + n.name + "\"?" }
         } else if(it.kind==="vpn") {
             const v = filteredVpn[it.idx]
-            if(v) { pendingAction = {type:"vpnDelete", name:v.name, uuid:v.uuid}; confirmText = "Delete VPN \"" + v.name + "\"?  y / n" }
+            if(v) { pendingAction = {type:"vpnDelete", name:v.name, uuid:v.uuid}; confirmText = "Delete VPN \"" + v.name + "\"?" }
         }
     }
-    function requestVpnDelete(name, uuid){ confirmText = "Delete VPN \"" + name + "\"?  y / n"; pendingAction = {type:"vpnDelete", name:name, uuid:uuid} }
+    function requestVpnDelete(name, uuid){ confirmText = "Delete VPN \"" + name + "\"?"; pendingAction = {type:"vpnDelete", name:name, uuid:uuid} }
     function confirmYes(){
         if(!pendingAction){ confirmText=""; return }
         if(pendingAction.type==="forget") NetworkService.forget(pendingAction.uuid)
@@ -834,9 +879,9 @@ WlrLayershell {
         const item = anchor
         if(!item || !item.visible) return
         const targetY = item.mapToItem(mainCol, 0, 0).y
-        const viewH = card.fullHeight - Theme.padL*2
+        const viewH = card.fullHeight - Theme.padL*2 - card.noticeSpace
         const maxY = Math.max(0, scrollView.contentHeight - viewH)
-        if(targetY < scrollView.contentY) scrollView.contentY = Math.max(0, targetY - Theme.gapM)
+        if(targetY < scrollView.contentY) scrollView.contentY = Math.max(0, targetY - Theme.gapM - Theme.padL)   // with its label
         else if(targetY + item.height > scrollView.contentY + viewH) scrollView.contentY = Math.min(maxY, targetY + item.height + Theme.gapM - viewH)
     }
     function activate(){

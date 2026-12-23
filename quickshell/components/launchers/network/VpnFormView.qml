@@ -35,11 +35,14 @@ Item {
     property bool busy: false
     property bool reveal: false
     property string formError: ""
-    property string confirmText: ""
+    property string confirmText: ""           // the launcher shows both, and answer() replies to the question
+    property bool quitting: false             // q: close the launcher rather than go back
+    property Item returnTo: null              // the field to go back to when the answer is no
     readonly property bool isEdit: uuid !== ""
     readonly property bool isWireGuard: type === "wireguard"
     readonly property int peerCount: { view.formRev; return Number(view.values["peer.count"] || 0) }
     signal back()
+    signal quit()
     signal saved()
     signal refocus()
 
@@ -55,7 +58,7 @@ Item {
         type = ""; uuid = ""; profileName = ""; name = ""; nameInit = ""
         values = ({}); modes = ({}); stored = ({}); absent = ({}); touched = ({}); advanced = []
         advancedOpen = false; dirty = false; busy = false; reveal = false
-        formError = ""; confirmText = ""
+        formError = ""; confirmText = ""; quitting = false; returnTo = null
         formRev++; advRev++
         syncName()
     }
@@ -157,19 +160,33 @@ Item {
             else view.formError = r.error || "Could not save the profile"
         })
     }
-    function requestBack() {
-        if (dirty) { confirmText = "Discard changes?  y / n"; view.refocus() }
-        else { reset(); view.back() }
+    function leave() {
+        const all = quitting
+        reset()
+        if (all) view.quit(); else view.back()
+    }
+    function requestBack(all) {
+        quitting = all === true
+        if (!dirty) { leave(); return }
+        returnTo = view.Window.activeFocusItem
+        confirmText = "Discard changes?"
+        view.refocus()
+    }
+    function answer(yes) {
+        if (yes) { leave(); return }
+        confirmText = ""
+        const it = returnTo
+        Qt.callLater(() => { if (it) it.forceActiveFocus(); else view.focusFirst() })
     }
     // Keys the stops do not consume land here.
     function handleKey(e) {
         if (confirmText !== "") {
-            if (e.key === Qt.Key_Y) { reset(); view.back() }
-            else if (e.key === Qt.Key_N || e.key === Qt.Key_Escape) { confirmText = ""; Qt.callLater(focusFirst) }
+            if (e.key === Qt.Key_Y) answer(true)
+            else if (e.key === Qt.Key_N || e.key === Qt.Key_Escape) answer(false)
             e.accepted = true
             return
         }
-        if (e.key === Qt.Key_Escape) { requestBack(); e.accepted = true }
+        if (e.key === Qt.Key_Escape || e.key === Qt.Key_Q) { requestBack(e.key === Qt.Key_Q); e.accepted = true }
     }
 
     // A focusable button: Space or Enter activates it.
@@ -264,15 +281,6 @@ Item {
             onActivated: view.addRow()
         }
 
-        Text {
-            visible: view.formError !== ""
-            text: Icons.warning + " " + view.formError
-            font.family: Theme.fontFamily
-            font.pixelSize: 11
-            color: Theme.critical
-            wrapMode: Text.Wrap
-            Layout.fillWidth: true
-        }
         FocusButton {
             id: saveBtn
             primary: true
@@ -280,11 +288,10 @@ Item {
             onActivated: view.save()
         }
         Text {
-            text: view.confirmText !== "" ? view.confirmText
-                : "Tab next · Enter next / save · Space toggle · h/l choose · Ctrl+s show/hide · Esc back"
+            text: "Tab next · Enter next / save · Space toggle · h/l choose · Ctrl+s show/hide · Esc back"
             font.family: Theme.fontFamily
             font.pixelSize: 10
-            color: view.confirmText !== "" ? Theme.critical : Theme.fgDim
+            color: Theme.fgDim
             Layout.alignment: Qt.AlignHCenter
         }
     }
