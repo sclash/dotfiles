@@ -67,6 +67,7 @@ in
     ./programs/sioyek.nix
     ./programs/pandoc.nix
     ./programs/zathura.nix
+    ./programs/mdr.nix
 
   ];
 
