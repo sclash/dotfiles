@@ -9,8 +9,8 @@ let
   mdrSrc = pkgs-unstable.fetchFromGitHub {
     owner = "sclash";
     repo = "md-reader";
-    rev = "v0.1.2";
-    hash = "sha256-ybGUiJJk29nJVEMLA3ddIT3a4MyLJF5KbKcvUbJeDRk=";
+    rev = "v0.1.3";
+    hash = "sha256-L2exJgyRX4qSJekGvf6t7imn5znr2DDxkHwknJuZeQQ=";
   };
   # Build with pkgs-unstable: the package needs zig_0_17.
   mdr = pkgs-unstable.callPackage (import (mdrSrc + "/nix/package.nix")) {
