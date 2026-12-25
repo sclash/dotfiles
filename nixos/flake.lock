@@ -115,11 +115,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797938808,
-        "narHash": "sha256-gYDbi+9Ljy+xsvdeybLBd1XZ0yYAG3+ZpbOVKqJK5lQ=",
+        "lastModified": 1798147730,
+        "narHash": "sha256-kaAXKUAAtqNYkIb3HJeMvbA5V65EkLpBl/z9vE4rkoo=",
         "owner": "noctalia-dev",
         "repo": "luciole",
-        "rev": "36ce1a3913c47397f4da41cc68fe0b720d3ade15",
+        "rev": "a464c8ffe9d1814eccd499f53a93901bef4ddc02",
         "type": "github"
       },
       "original": {
@@ -131,11 +131,11 @@
     "my-dotfiles": {
       "flake": false,
       "locked": {
-        "lastModified": 1797938098,
-        "narHash": "sha256-6SKH8PixzW/jTVkc0LEdpiwkZwFmsVoRAjT6wZaMqmQ=",
+        "lastModified": 1798200085,
+        "narHash": "sha256-w2M6OT4uSfvmwKXbre31KsdBDWocvD58iyyKG9CQmtM=",
         "owner": "sclash",
         "repo": "dotfiles",
-        "rev": "6254cf4a47f24f102ee39193d6860bdfb6286951",
+        "rev": "5a1652aadd1359e7763e2345ef3bdf1b7813d147",
         "type": "github"
       },
       "original": {
@@ -148,11 +148,11 @@
     "neovimrc": {
       "flake": false,
       "locked": {
-        "lastModified": 1797937839,
-        "narHash": "sha256-UO+A4JwYWhg+Ka5ERrSHcLzcp7i3qLJNPBjU0Ry0Pwo=",
+        "lastModified": 1798199691,
+        "narHash": "sha256-lNzeu+iVyaACEOlFsUXAHywIaKI159dOAkbeVK1mZ78=",
         "owner": "sclash",
         "repo": "neovimrc",
-        "rev": "5de27b37df1ea64aa49f4666bf131e729f6347b2",
+        "rev": "784b73ee55fd0496fab3e9355d2dabb8b0543096",
         "type": "github"
       },
       "original": {
@@ -254,11 +254,11 @@
     },
     "nixpkgs-master": {
       "locked": {
-        "lastModified": 1797938496,
-        "narHash": "sha256-G1FPQy7Q9jXRVakeL+v+hHbDZj8N3uVqsPqAHdD9lZU=",
+        "lastModified": 1798200533,
+        "narHash": "sha256-3SYXFoNajShXHWqaHrZitvV6XMrdY1v+ZS66U1nLcdA=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "31764266164a85c347367fba0e9feb6d6ac442c5",
+        "rev": "5d6c695483c18e08f8a3c5dff71e7f4a7e21f780",
         "type": "github"
       },
       "original": {
@@ -269,11 +269,11 @@
     },
     "nixpkgs-unstable": {
       "locked": {
-        "lastModified": 1797460341,
-        "narHash": "sha256-vaHcLEvJYSWZxA8JACbMyoInlrige/XJbC8mJBsitds=",
-        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+        "lastModified": 1798133650,
+        "narHash": "sha256-ejmD5mC0S2N2E7mJDaY4AW9CZSJ1CThjysHPc/swVrg=",
+        "rev": "cdaea047fcab9e534ffff5011e32872ec500665d",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre1143916.23bf3288d87f/nixexprs.tar.zst"
+        "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre1151249.cdaea047fcab/nixexprs.tar.zst"
       },
       "original": {
         "id": "nixpkgs",
@@ -296,11 +296,11 @@
     },
     "nixpkgs_3": {
       "locked": {
-        "lastModified": 1797808816,
-        "narHash": "sha256-KIei5/P2qnEPGGAy4bjNXmIv9kI39Ew7CAYHNIibMdo=",
-        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "lastModified": 1797992934,
+        "narHash": "sha256-NFeUcyPREt8VF1JirGRXZF73xicuJQI7wCI4wKI9Z5I=",
+        "rev": "a70507a5bf7d2cf17e49402ec3da4471a4d2867d",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.3221.1fbe61b5b277/nixexprs.tar.zst"
+        "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.3468.a70507a5bf7d/nixexprs.tar.zst"
       },
       "original": {
         "id": "nixpkgs",
@@ -342,10 +342,10 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1797892979,
-        "narHash": "sha256-PaUkZLHRQK+VPPhXQ/jCrEgKmhPNLPRemzftHE2zm7U=",
+        "lastModified": 1798177060,
+        "narHash": "sha256-OH1RUWZTLD6C+wcN6mmbj/lRIJuFbH7TpAyZzvSw+64=",
         "type": "tarball",
-        "url": "https://pkgs.superlogical.com/rex/nix/snapshot/1.1.0-snapshot.3642.tar.gz"
+        "url": "https://pkgs.superlogical.com/rex/nix/snapshot/1.1.0-snapshot.3811.tar.gz"
       },
       "original": {
         "type": "tarball",

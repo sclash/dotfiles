@@ -44,7 +44,7 @@ in
     ./programs/quickshell.nix
     ./programs/luciole.nix
     ./programs/nvim-lsp.nix
-    ./programs/devenv.nix
+    # ./programs/devenv.nix
     ./programs/nushell.nix
     ./programs/ripwire.nix
 
