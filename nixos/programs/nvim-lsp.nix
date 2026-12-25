@@ -64,6 +64,7 @@ in
       emmet-language-server
       gopls
       yaml-language-server
+      taplo
 
       # --- Formatters (replaces mason-tool-installer ensure_installed) ---
       prettier
