@@ -414,6 +414,8 @@
       bat
       zip
       unzip
+      # uv
+      python3
     ])
 
     ++
@@ -540,8 +542,6 @@
         fzf
         universal-ctags
 
-        # uv
-        python3
         bun
         go
         # rustup
