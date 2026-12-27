@@ -7,6 +7,7 @@ theme = "quickshell"
 zoom = 1.0
 remote_images = true
 wrap = false
+markdown_only = true
 
 [layout]
 max_width_px = 980
